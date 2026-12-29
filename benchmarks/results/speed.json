@@ -1,0 +1,103 @@
+{
+ "unit": "seconds",
+ "cpu": {
+  "machine": "x86_64",
+  "numpy": "2.5.5",
+  "python": "3.12.10",
+  "threads": 8,
+  "runs": 5,
+  "sizes": {
+   "1024": {
+    "default recipe, three bands": 0.62571,
+    "ratio curve only": 0.33714,
+    "AgX curve only": 0.1158,
+    "Lupton curve only": 0.19283,
+    "filmic curve only": 0.27419,
+    "AgX curve with local contrast": 0.78791,
+    "one band through a palette": 0.05631,
+    "restrain": 0.19702,
+    "astropy make_lupton_rgb": 0.03287,
+    "astropy make_rgb, asinh": 0.0477,
+    "picture check, no text": 0.3863,
+    "reproject (this package, cubic)": 0.25962,
+    "reproject_interp (bicubic)": 0.80968
+   },
+   "2160": {
+    "default recipe, three bands": 3.41119,
+    "ratio curve only": 1.84404,
+    "AgX curve only": 0.93142,
+    "Lupton curve only": 0.94083,
+    "filmic curve only": 1.43498,
+    "AgX curve with local contrast": 6.74379,
+    "one band through a palette": 0.4556,
+    "restrain": 1.23044,
+    "astropy make_lupton_rgb": 0.23721,
+    "astropy make_rgb, asinh": 0.25896,
+    "picture check, no text": 0.91342,
+    "reproject (this package, cubic)": 1.1026,
+    "reproject_interp (bicubic)": 3.34763
+   },
+   "4096": {
+    "default recipe, three bands": 12.27043,
+    "ratio curve only": 6.38744,
+    "AgX curve only": 3.63406,
+    "Lupton curve only": 3.49095,
+    "filmic curve only": 5.23189,
+    "AgX curve with local contrast": 46.02956,
+    "one band through a palette": 1.25236,
+    "restrain": 4.80223,
+    "astropy make_lupton_rgb": 0.72501,
+    "astropy make_rgb, asinh": 0.92941,
+    "picture check, no text": 1.60961
+   }
+  }
+ },
+ "gpu": {
+  "machine": "x86_64",
+  "device": "NVIDIA L4",
+  "numpy": "2.5.5",
+  "python": "3.12.10",
+  "runs": 5,
+  "sizes": {
+   "1024": {
+    "default recipe, three bands": 0.01263,
+    "ratio curve only": 0.00809,
+    "AgX curve only": 0.00392,
+    "Lupton curve only": 0.00341,
+    "filmic curve only": 0.00337,
+    "AgX curve with local contrast": 0.00998,
+    "one band through a palette": 0.00217,
+    "restrain": 0.00376,
+    "copy three bands to the GPU": 0.00179,
+    "copy the picture back": 0.00043,
+    "largest CPU-GPU difference": 2.905726432800293e-07
+   },
+   "2160": {
+    "default recipe, three bands": 0.089,
+    "ratio curve only": 0.04855,
+    "AgX curve only": 0.03402,
+    "Lupton curve only": 0.01716,
+    "filmic curve only": 0.02372,
+    "AgX curve with local contrast": 0.09407,
+    "one band through a palette": 0.0082,
+    "restrain": 0.03571,
+    "copy three bands to the GPU": 0.01009,
+    "copy the picture back": 0.00146,
+    "largest CPU-GPU difference": 2.980232238769531e-07
+   },
+   "4096": {
+    "default recipe, three bands": 0.34409,
+    "ratio curve only": 0.17912,
+    "AgX curve only": 0.12345,
+    "Lupton curve only": 0.06252,
+    "filmic curve only": 0.08717,
+    "AgX curve with local contrast": 0.54506,
+    "one band through a palette": 0.02903,
+    "restrain": 0.14167,
+    "copy three bands to the GPU": 0.04576,
+    "copy the picture back": 0.02193,
+    "largest CPU-GPU difference": 4.172325134277344e-07
+   }
+  }
+ }
+}

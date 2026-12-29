@@ -1,0 +1,680 @@
+{
+ "assets": "assets/",
+ "objects": [
+  {
+   "id": "pa30",
+   "name": "Pa 30",
+   "label": "Pa 30",
+   "views": [
+    {
+     "label": "Single filter",
+     "src": "pa30_1.webp",
+     "kind": "measured",
+     "title": "Webb, one filter",
+     "text": "The northern filaments in 12.8 micrometre light, on a grey scale. The rest of the field was not observed.",
+     "sources": [
+      {
+       "telescope": "James Webb Space Telescope",
+       "programme": "9111",
+       "instrument": "MIRI",
+       "filters": "F1280W",
+       "dates": "October to December 2025"
+      }
+     ]
+    },
+    {
+     "label": "Colour",
+     "src": "pa30_2.webp",
+     "kind": "measured",
+     "title": "Every telescope together",
+     "text": "Colours are assigned to wavelengths the eye cannot see. Webb has not covered the southwest, so detail there is coarser.",
+     "sources": [
+      {
+       "telescope": "James Webb Space Telescope",
+       "programme": "9111",
+       "instrument": "MIRI",
+       "filters": "F770W, F1280W, F2550W",
+       "dates": "October to December 2025"
+      },
+      {
+       "telescope": "Hubble Space Telescope",
+       "programme": "18082",
+       "instrument": "WFC3",
+       "filters": "F673N",
+       "dates": "June 2026"
+      },
+      {
+       "telescope": "Chandra X-ray Observatory",
+       "programme": "obs. 23419, 24342 to 24345, 25045",
+       "instrument": "ACIS-I",
+       "filters": "X-ray",
+       "dates": "May to December 2021"
+      },
+      {
+       "telescope": "Pan-STARRS1",
+       "programme": "skycell 2500.081",
+       "instrument": "GPC1",
+       "filters": "g, r, i",
+       "dates": "multi-year stack"
+      },
+      {
+       "telescope": "WISE",
+       "programme": "AllWISE tile 0118p681_ac51",
+       "instrument": "W4 array",
+       "filters": "W4, 22 micrometres",
+       "dates": "2010"
+      }
+     ]
+    },
+    {
+     "label": "Data film",
+     "src": "pa30_3.mp4",
+     "kind": "measured",
+     "title": "Through the wavelengths",
+     "text": "The film steps through 7.7, 12.8 and 25.5 micrometres, then combines them. The camera move is added. Nothing here shows real motion. Colour strength was reduced with restrain().",
+     "sources": [
+      {
+       "telescope": "James Webb Space Telescope",
+       "programme": "9111",
+       "instrument": "MIRI",
+       "filters": "F770W, F1280W, F2550W",
+       "dates": "October to December 2025"
+      },
+      {
+       "telescope": "Hubble Space Telescope",
+       "programme": "18082",
+       "instrument": "WFC3",
+       "filters": "F673N",
+       "dates": "June 2026"
+      },
+      {
+       "telescope": "Chandra X-ray Observatory",
+       "programme": "obs. 23419, 24342 to 24345, 25045",
+       "instrument": "ACIS-I",
+       "filters": "X-ray",
+       "dates": "May to December 2021"
+      },
+      {
+       "telescope": "Pan-STARRS1",
+       "programme": "skycell 2500.081",
+       "instrument": "GPC1",
+       "filters": "g, r, i",
+       "dates": "multi-year stack"
+      },
+      {
+       "telescope": "WISE",
+       "programme": "AllWISE tile 0118p681_ac51",
+       "instrument": "W4 array",
+       "filters": "W4, 22 micrometres",
+       "dates": "2010"
+      }
+     ]
+    },
+    {
+     "label": "Model",
+     "src": "pa30_4.webp",
+     "kind": "simulated",
+     "title": "A model, held still",
+     "text": "A three-dimensional model of a remnant left by two merging white dwarfs, seen from outside.",
+     "sources": [
+      {
+       "name": "Model",
+       "detail": "Free expansion at 1,100 km/s for 845 years, lit by a 200,000 K central star. Filament positions are illustrative."
+      }
+     ]
+    },
+    {
+     "label": "Model flight",
+     "src": "pa30_5.mp4",
+     "kind": "simulated",
+     "title": "A flight through the model",
+     "text": "The view moves inside the shell as it ages from 608 to 845 years.",
+     "frame": [
+      -0.5222,
+      -0.075,
+      2.0444,
+      1.15
+     ],
+     "sources": [
+      {
+       "name": "Model",
+       "detail": "The same three-dimensional model as the still. Its shape is prescribed, not fitted to individual filaments."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "casa",
+   "name": "Cassiopeia A",
+   "label": "Cas A",
+   "views": [
+    {
+     "label": "Single filter",
+     "src": "casa_1.webp",
+     "kind": "measured",
+     "title": "Webb, one filter",
+     "text": "Warm dust and gas in 4.4 micrometre light, on a grey scale.",
+     "sources": [
+      {
+       "telescope": "James Webb Space Telescope",
+       "programme": "1947",
+       "instrument": "NIRCam",
+       "filters": "F444W",
+       "dates": "5 November 2022"
+      }
+     ]
+    },
+    {
+     "label": "Colour",
+     "src": "casa_2.webp",
+     "kind": "measured",
+     "title": "Three telescopes together",
+     "text": "Blue is X-ray light from the shock wave, orange is hot ejecta, and green is the dust sheet nicknamed the Green Monster. Colours are assigned. Colour strength was reduced with restrain().",
+     "sources": [
+      {
+       "telescope": "James Webb Space Telescope",
+       "programme": "1947",
+       "instrument": "NIRCam",
+       "filters": "F162M, F356W, F444W",
+       "dates": "November 2022"
+      },
+      {
+       "telescope": "James Webb Space Telescope",
+       "programme": "1947",
+       "instrument": "MIRI",
+       "filters": "F770W, F1130W, F1280W, F2550W",
+       "dates": "August 2022"
+      },
+      {
+       "telescope": "Hubble Space Telescope",
+       "programme": "17210",
+       "instrument": "ACS",
+       "filters": "F475W, F775W, F850LP",
+       "dates": "2022"
+      },
+      {
+       "telescope": "Chandra X-ray Observatory",
+       "programme": "obs. 19605, 19606",
+       "instrument": "ACIS-S",
+       "filters": "X-ray",
+       "dates": "2018, 2019"
+      }
+     ]
+    },
+    {
+     "label": "Data film",
+     "src": "casa_3.mp4",
+     "kind": "measured",
+     "title": "The remnant expanding",
+     "text": "X-ray images from 2000 to 2026 show the shell growing. Hubble then alternates between 2004 and 2022, before Webb takes over. Colour strength was reduced with restrain().",
+     "sources": [
+      {
+       "telescope": "Chandra X-ray Observatory",
+       "programme": "15 epochs, obs. 114 to 33642",
+       "instrument": "ACIS-S",
+       "filters": "X-ray",
+       "dates": "January 2000 to late 2026"
+      },
+      {
+       "telescope": "Hubble Space Telescope",
+       "programme": "10286, 17210",
+       "instrument": "ACS",
+       "filters": "visible",
+       "dates": "2004, 2022"
+      },
+      {
+       "telescope": "Hubble Space Telescope",
+       "programme": "15515",
+       "instrument": "WFC3",
+       "filters": "F625W, at the edges",
+       "dates": "January 2019"
+      },
+      {
+       "telescope": "James Webb Space Telescope",
+       "programme": "1947",
+       "instrument": "NIRCam, MIRI",
+       "filters": "as in the HDR view",
+       "dates": "2022"
+      }
+     ]
+    },
+    {
+     "label": "Model",
+     "src": "casa_4.webp",
+     "kind": "simulated",
+     "title": "A model, held still",
+     "text": "A three-dimensional model with a shocked shell of ejecta, an emptier interior and a neutron star at the centre. Colour strength was reduced with restrain().",
+     "sources": [
+      {
+       "name": "Model",
+       "detail": "The arrangement follows published studies of the remnant. Individual knots and brightnesses are illustrative."
+      }
+     ]
+    },
+    {
+     "label": "Model flight",
+     "src": "casa_5.mp4",
+     "kind": "simulated",
+     "title": "A flight to the neutron star",
+     "text": "The view crosses the shell and the green dust sheet, and stops near the neutron star. Colour strength was reduced with restrain().",
+     "frame": [
+      -0.4119,
+      -0.0129,
+      1.8238,
+      1.0259
+     ],
+     "sources": [
+      {
+       "name": "Model",
+       "detail": "The same three-dimensional model as the still. It is not a fluid-dynamics calculation."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "crab",
+   "name": "Crab Nebula, M1",
+   "label": "Crab M1",
+   "views": [
+    {
+     "label": "Four filters, grey",
+     "src": "crab_1.webp",
+     "kind": "measured",
+     "title": "Webb, on a grey scale",
+     "text": "The cage of dust and ionised gas in infrared light. Most of the smooth glow between the filaments has been filtered out.",
+     "sources": [
+      {
+       "telescope": "James Webb Space Telescope",
+       "programme": "1714",
+       "instrument": "MIRI",
+       "filters": "F1800W, F2100W",
+       "dates": "24 February 2023"
+      },
+      {
+       "telescope": "James Webb Space Telescope",
+       "programme": "1714",
+       "instrument": "NIRCam",
+       "filters": "F162M, F480M",
+       "dates": "31 October 2022"
+      }
+     ]
+    },
+    {
+     "label": "Colour",
+     "src": "crab_2.webp",
+     "kind": "measured",
+     "title": "Three telescopes together",
+     "text": "Copper is warm dust and ionised gas. Blue-white is light from fast electrons, with the X-ray ring and jet around the pulsar. Colours are assigned.",
+     "sources": [
+      {
+       "telescope": "James Webb Space Telescope",
+       "programme": "1714",
+       "instrument": "NIRCam",
+       "filters": "F162M, F480M",
+       "dates": "October 2022"
+      },
+      {
+       "telescope": "James Webb Space Telescope",
+       "programme": "1714",
+       "instrument": "MIRI",
+       "filters": "F1800W, F2100W",
+       "dates": "February 2023"
+      },
+      {
+       "telescope": "Hubble Space Telescope",
+       "programme": "17500",
+       "instrument": "WFC3",
+       "filters": "F502N, F631N, F673N, F547M",
+       "dates": "February and March 2024"
+      },
+      {
+       "telescope": "Chandra X-ray Observatory",
+       "programme": "obs. 1995 to 2001",
+       "instrument": "ACIS-S",
+       "filters": "X-ray",
+       "dates": "November 2000 to April 2001"
+      },
+      {
+       "telescope": "Chandra X-ray Observatory",
+       "programme": "obs. 23539, outside the others",
+       "instrument": "ACIS-S",
+       "filters": "X-ray",
+       "dates": "March 2022"
+      }
+     ]
+    },
+    {
+     "label": "Data film",
+     "src": "crab_3.mp4",
+     "kind": "measured",
+     "title": "The pulsar wind moving",
+     "text": "X-ray and visible images over five months show ripples leaving the pulsar. The view then pulls back while Hubble alternates between about 2000 and 2024. Webb follows.",
+     "sources": [
+      {
+       "telescope": "Chandra X-ray Observatory",
+       "programme": "obs. 1995 to 2001",
+       "instrument": "ACIS-S",
+       "filters": "X-ray",
+       "dates": "November 2000 to April 2001"
+      },
+      {
+       "telescope": "Hubble Space Telescope",
+       "programme": "7407",
+       "instrument": "WFPC2",
+       "filters": "F547M, 14 dates",
+       "dates": "25 November 2000 to 17 April 2001"
+      },
+      {
+       "telescope": "Hubble Space Telescope",
+       "programme": "8222, 17500",
+       "instrument": "WFPC2, WFC3",
+       "filters": "filaments",
+       "dates": "1999 to 2002, 2024"
+      },
+      {
+       "telescope": "James Webb Space Telescope",
+       "programme": "1714",
+       "instrument": "NIRCam, MIRI",
+       "filters": "as in the HDR view",
+       "dates": "2022, 2023"
+      }
+     ]
+    },
+    {
+     "label": "Model",
+     "src": "crab_4.webp",
+     "kind": "simulated",
+     "title": "A model, held still",
+     "text": "A three-dimensional cage of filaments around a tilted ring, two jets and a pulsar.",
+     "sources": [
+      {
+       "name": "Model",
+       "detail": "The tilt and overall layout follow published studies. Individual filaments and brightnesses are illustrative."
+      }
+     ]
+    },
+    {
+     "label": "Model flight",
+     "src": "crab_5.mp4",
+     "kind": "simulated",
+     "title": "A flight to the pulsar",
+     "text": "The view passes through the cage to the ring. The pulsar flashes 1.5 times a second here, about 20 times slower than the real one. Colour strength was reduced with restrain().",
+     "frame": [
+      -0.3722,
+      0.0094,
+      1.7443,
+      0.9811
+     ],
+     "sources": [
+      {
+       "name": "Model",
+       "detail": "The same three-dimensional model as the still. It is not a fluid-dynamics calculation."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "eta",
+   "name": "Eta Carinae",
+   "label": "Eta Car",
+   "views": [
+    {
+     "label": "Single filter",
+     "src": "eta_1.webp",
+     "kind": "measured",
+     "retouched": "the star's overloaded core is drawn in",
+     "title": "Hubble, one filter",
+     "text": "The Homunculus, two lobes of dust reflecting near-ultraviolet light from the star inside. Every exposure is overloaded at the star itself, so its small round core is not measured.",
+     "sources": [
+      {
+       "telescope": "Hubble Space Telescope",
+       "programme": "15823",
+       "instrument": "WFC3",
+       "filters": "F336W",
+       "dates": "12 February 2020"
+      },
+      {
+       "telescope": "Hubble Space Telescope",
+       "programme": "15596, for damaged strips",
+       "instrument": "WFC3",
+       "filters": "F336W",
+       "dates": "25 July 2018"
+      }
+     ]
+    },
+    {
+     "label": "Colour",
+     "src": "eta_2.webp",
+     "kind": "measured",
+     "retouched": "the star's overloaded core is drawn in",
+     "title": "Two telescopes together",
+     "text": "Ivory is starlight reflected by dust. Copper is nitrogen-rich gas thrown out earlier, and bronze is magnesium. Slate blue is X-ray light from hot gas farther out. Colours are assigned.",
+     "sources": [
+      {
+       "telescope": "Hubble Space Telescope",
+       "programme": "15823",
+       "instrument": "WFC3",
+       "filters": "F336W, F658N, F280N",
+       "dates": "12 February 2020"
+      },
+      {
+       "telescope": "Hubble Space Telescope",
+       "programme": "15596, 15289, for repairs",
+       "instrument": "WFC3",
+       "filters": "as above",
+       "dates": "2018"
+      },
+      {
+       "telescope": "Chandra X-ray Observatory",
+       "programme": "obs. 9933 to 9937; 15731 to 15733, 16509 to 16511; 22312, 22313",
+       "instrument": "ACIS-S",
+       "filters": "X-ray",
+       "dates": "2009, 2014, 2020"
+      }
+     ]
+    },
+    {
+     "label": "Data film",
+     "src": "eta_3.mp4",
+     "kind": "measured",
+     "retouched": "the star's overloaded core is drawn in",
+     "title": "The nebula expanding",
+     "text": "Six Hubble dates from 1994 to 2020, lined up on background stars, shown twice. Nitrogen, magnesium and X-ray light follow. Frames between dates are cross-fades. X-ray brightness is evened out between dates.",
+     "frame": [
+      0.0215,
+      0.0215,
+      0.957,
+      0.957
+     ],
+     "sources": [
+      {
+       "telescope": "Hubble Space Telescope",
+       "programme": "5173, 6501, 7253, 9775, 11500, 15596, 15823",
+       "instrument": "WFPC2, WFC3",
+       "filters": "F336W",
+       "dates": "April 1994 to February 2020"
+      },
+      {
+       "telescope": "Chandra X-ray Observatory",
+       "programme": "obs. 4455",
+       "instrument": "ACIS-S",
+       "filters": "X-ray",
+       "dates": "2003"
+      },
+      {
+       "telescope": "Chandra X-ray Observatory",
+       "programme": "obs. 9933 to 9937; 15731 to 15733, 16509 to 16511; 22312, 22313",
+       "instrument": "ACIS-S",
+       "filters": "X-ray",
+       "dates": "2009, 2014, 2020"
+      }
+     ]
+    },
+    {
+     "label": "Model",
+     "src": "eta_4.webp",
+     "kind": "simulated",
+     "title": "A model, held still",
+     "text": "Two hollow lobes, a ragged skirt between them, older ejecta and an X-ray shell.",
+     "sources": [
+      {
+       "name": "Model",
+       "detail": "The axis is tilted 41 degrees from our line of sight, as published studies find. Surface texture, skirt, clumps and brightnesses are illustrative."
+      }
+     ]
+    },
+    {
+     "label": "Model flight",
+     "src": "eta_5.mp4",
+     "kind": "simulated",
+     "title": "From the eruption to the two stars",
+     "text": "The lobes grow from the eruption seen in the 1840s, then the view falls through the skirt to the two stars and their colliding winds. The stars are drawn about 20 times farther apart than they are.",
+     "frame": [
+      -0.3889,
+      0,
+      1.7778,
+      1
+     ],
+     "sources": [
+      {
+       "name": "Model",
+       "detail": "The same three-dimensional model as the still. The 5.5-year orbit is sped up. It is not a fluid-dynamics calculation."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sn1987a",
+   "name": "SN 1987A",
+   "label": "SN 1987A",
+   "views": [
+    {
+     "label": "Single filter",
+     "src": "sn_1.webp",
+     "kind": "measured",
+     "title": "Webb, one filter",
+     "text": "The ring of bright knots, the shell of shocked gas around it and the debris inside, in 2.0 micrometre light on a grey scale. The two outer rings are barely visible in this filter.",
+     "sources": [
+      {
+       "telescope": "James Webb Space Telescope",
+       "programme": "7575",
+       "instrument": "NIRCam",
+       "filters": "F200W",
+       "dates": "October 2025"
+      }
+     ]
+    },
+    {
+     "label": "Colour",
+     "src": "sn_2.webp",
+     "kind": "measured",
+     "title": "Three telescopes together",
+     "text": "Gold is the ring lit up by the shock wave, copper is the two outer rings, slate blue is the shell and debris in the infrared, amber is warm dust and pale blue is X-ray light. Colours are assigned. The images are sharpened.",
+     "sources": [
+      {
+       "telescope": "Hubble Space Telescope",
+       "programme": "17842",
+       "instrument": "WFC3",
+       "filters": "F625W",
+       "dates": "31 August 2025"
+      },
+      {
+       "telescope": "Hubble Space Telescope",
+       "programme": "14333 to 17842",
+       "instrument": "WFC3",
+       "filters": "F657N, outer rings",
+       "dates": "June 2016 to August 2025"
+      },
+      {
+       "telescope": "James Webb Space Telescope",
+       "programme": "7575",
+       "instrument": "NIRCam",
+       "filters": "F150W, F200W",
+       "dates": "October 2025"
+      },
+      {
+       "telescope": "James Webb Space Telescope",
+       "programme": "7575",
+       "instrument": "MIRI",
+       "filters": "F1000W, F1800W",
+       "dates": "1 October 2025"
+      },
+      {
+       "telescope": "Chandra X-ray Observatory",
+       "programme": "several",
+       "instrument": "ACIS-S",
+       "filters": "X-ray",
+       "dates": "September 2018 to March 2026"
+      }
+     ]
+    },
+    {
+     "label": "Data film",
+     "src": "sn_3.mp4",
+     "kind": "measured",
+     "title": "The ring lighting up",
+     "text": "Thirty Hubble dates from 1994 to 2025 show the shock wave reaching the ring. Chandra then shows the X-ray ring growing from 1999 to 2026, and Webb follows. Frames between dates are cross-fades. X-ray brightness is evened out between dates.",
+     "sources": [
+      {
+       "telescope": "Hubble Space Telescope",
+       "programme": "5753 to 17842, 30 dates",
+       "instrument": "WFPC2, ACS, WFC3",
+       "filters": "F675W, F625W",
+       "dates": "24 September 1994 to 31 August 2025"
+      },
+      {
+       "telescope": "Chandra X-ray Observatory",
+       "programme": "29 dates",
+       "instrument": "ACIS-S",
+       "filters": "X-ray",
+       "dates": "October 1999 to March 2026"
+      },
+      {
+       "telescope": "James Webb Space Telescope",
+       "programme": "7575",
+       "instrument": "NIRCam, MIRI",
+       "filters": "as in the HDR view",
+       "dates": "October 2025"
+      }
+     ]
+    },
+    {
+     "label": "Model",
+     "src": "sn_4.webp",
+     "kind": "simulated",
+     "title": "A model, held still",
+     "text": "Three tilted rings, the blast wave and lopsided debris around a neutron star.",
+     "sources": [
+      {
+       "name": "Model",
+       "detail": "The size, tilt and position of the rings and the places of the 26 brightest knots were measured from the Hubble images. Texture, the depth of the debris and brightnesses are illustrative."
+      }
+     ]
+    },
+    {
+     "label": "Model flight",
+     "src": "sn_5.mp4",
+     "kind": "simulated",
+     "title": "From the explosion to the neutron star",
+     "text": "The blast wave crosses to the ring and lights its knots, then the view passes through the ring into the debris. No telescope has photographed the neutron star. Its place here is chosen for the picture.",
+     "frame": [
+      -0.3237,
+      0.0367,
+      1.6474,
+      0.9267
+     ],
+     "sources": [
+      {
+       "name": "Model",
+       "detail": "The same three-dimensional model as the still. Decades are compressed into seconds. It is not a fluid-dynamics calculation."
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

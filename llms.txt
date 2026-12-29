@@ -1,0 +1,160 @@
+# astro-render 0.4.2
+
+Python package that turns telescope FITS images into finished color stills and 10-bit HDR10/SDR films. MIT license, Python 3.11+. Needs numpy, scipy, pillow and astropy.
+
+```sh
+pip install astro-render
+```
+
+Films need `ffmpeg`; HDR films need it with `libx265`. Extras: `astro-render[remote]` reads FITS cutouts straight from HTTP archives (`fsspec` + `aiohttp`), `[ocr]` finds stray text, `[cuda]` renders on a CUDA 12 GPU.
+
+Rules that avoid most mistakes:
+
+- Bands go from the shortest wavelength to the longest, on one pixel grid, as 2-D arrays in linear units.
+- FITS rows run upward (South to North), so pass `origin="lower"` to `write_png` / `write_hdr_png`, and flip vertically (`arr[::-1]`) before `write_hdr_mp4` or `outreach.write_film`.
+- Video encoders require even width and height (crop `[:h - h % 2, :w - w % 2]` if needed; the bundled Cas A sample is `533×533`).
+- Colors are assigned. Output is for looking at, not for photometry.
+
+## Load bands (bundled sample & real sky data)
+
+```python
+import astro_render as ar
+
+files = ar.sample_files()  # three small Webb images of Cassiopeia A (1 MB, offline)
+tiles = [ar.Tile.from_fits(files[ink]) for ink in ("accent", "core", "gas")]  # short to long
+bands = [t.data for t in tiles]
+```
+
+Remote archive cutout (with `astro-render[remote]`):
+
+```python
+tile = ar.Tile.from_fits("https://.../image.fits", cutout=(ra_deg, dec_deg, width_arcsec))
+```
+
+3-band Pan-STARRS cutout directly from CDS HiPS2FITS (works anywhere with `dec >= -30`; use `CDS/P/2MASS/{J,H,K}` all-sky):
+
+```python
+import io, urllib.request
+from astropy.io import fits
+import numpy as np
+
+def hips_band(hips, ra, dec, fov=0.22, size=1080):
+    url = f"https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips={hips}&ra={ra}&dec={dec}&fov={fov}&width={size}&height={size}&projection=TAN&format=fits"
+    with fits.open(io.BytesIO(urllib.request.urlopen(url).read())) as h:
+        return np.asarray(h[0].data, dtype="f4")
+
+bands = [hips_band(f"CDS/P/PanSTARRS/DR1/{b}", 202.4696, 47.1952) for b in ("g", "r", "i")]
+```
+
+Bands on different grids: `ar.reproject(tile.data, tile.wcs, grid)[0]`, with `grid = ar.tan_grid(ra, dec, size_px, arcsec_per_px)`.
+
+## auto_grade: no settings
+
+```python
+picture = ar.auto_grade(bands, bits=8)                         # uint8, height x width x 3
+picture = ar.auto_grade(bands, look="obsidian_prism", bits=8)
+ar.write_png("out.png", picture, origin="lower")
+```
+
+`auto_grade(bands, *, look=None, detail=0.0, bits=None, black=None, linear=False)`
+
+- `look`: `None` or `"auto"` (plain Auto-Grade), `obsidian_prism`, `prism`, `cathedral_void` (Cathedral Dust on true black), `molten_void` (Molten Amber on true black), `slide_1970_void` (Slide Film 1970 on true black), `deep_space_void`. `projection_print`, `painted_sky` and `large_format` also draw glow, grain, flares or brush strokes that are not in the data.
+- `black=1.5`: set this percentile to black when cloud fills the whole field and there is no empty sky.
+- `detail`: added to the local contrast. `bits`: 8, 16, or None for floats from 0 to 1.
+- `linear=True`: linear light for HDR, above 1 in the highlights.
+
+## grade_bands: palettes and levels
+
+```python
+rgb, levels = ar.grade_bands(bands, palette="natural")   # floats from 0 to 1, and black and white points
+ar.write_png("natural.png", ar.to8(rgb), origin="lower")
+```
+
+- `mineral` (default): copper, bone and slate blue. `rgb`: Lupton RGB, as vivid as the data make it. `natural`: Lupton RGB with only the colors that are too strong turned down. Use it for galaxies.
+- Film styles with glow, spikes or streaks: `sapphire_crimson`, `cathedral_dust`, `molten_amber`, `archival_1980`.
+- Ink styles: `slide_film_1970`, `cobalt_ember`, `verdigris_amber`, `cinnabar_ink`, `glass_plate`, `cyanotype_plate`, `nordic_glacial`, `terracotta_sage`, `titanium_mono`, `velvet_brass`.
+- Ramps, best for one band: `solar_prominence`, `ivory_bronze`, `silver_gold_darkroom`, `blackbody_natural`.
+- `effects=False` leaves out glow, grain, spikes and streaks. `lo=` and `hi=` set the percentiles for black and white.
+- `rgb` and `sapphire_crimson` are vivid and usually fail `check_render()`.
+- One band: `ar.grade_bands(bands[0], palette="solar_prominence")`.
+- `ar.restrain(rgb)` tames any RGB picture you already have.
+
+## HDR stills and films (HDR10 + SDR)
+
+```python
+from astro_render import hdr, outreach
+
+light = ar.auto_grade(bands, look="obsidian_prism", linear=True)
+ar.write_hdr_png("still.png", light, origin="lower")                # 16-bit PQ, BT.2020, cICP
+
+# HDR10 film (top row first, even width and height)
+frame = light[::-1][:532, :532]
+ar.write_hdr_mp4("film_hdr10.mp4", [frame] * 24, fps=24, transfer="pq")
+
+# SDR fallback film or multi-stage cross-fade reveal
+sdr_frames = [ar.to8(hdr.hdr_to_sdr(ar.linear_to_pq_bt2020(frame)))] * 24
+outreach.write_film("film_sdr.mp4", sdr_frames, fps=24)
+outreach.sequence_film([still1, still2, still3], "reveal.mp4", kind="measured", hold=0.8, dissolve=0.8, fps=30)
+```
+
+`transfer="hlg"` writes hybrid log-gamma. `diffuse_white_nits` (180 in PQ) sets display white and `peak_nits` (1000) the ceiling. Offer an SDR file beside every HDR film.
+
+## Provenance & AVM metadata (opt-in in Python, toggleable in CLI)
+
+```python
+# Plain PNG (no provenance chunks)
+ar.write_png("plain.png", picture, origin="lower")
+
+# Embed JSON provenance + standard AVM 1.2 XMP (PyAVM / Aladin compatible)
+sources = dict(kind="measured", layers=[dict(ink=ink, **tile.meta) for tile, ink in bands])
+ar.write_png("tagged.png", picture, origin="lower", provenance=sources, wcs=tiles[0].wcs)
+record = ar.read_provenance("tagged.png")  # returns dict, or None if omitted
+```
+
+`write_hdr_png(..., provenance=..., wcs=...)` takes the same optional arguments. The CLI embeds provenance + a sidecar `.json` by default; pass `--no-provenance` to skip both.
+
+## Check before publishing
+
+```python
+result = ar.measure_render("out.png")      # never raises
+print(result.passed, result.neon_of_lit_pct, result.messages)
+ar.check_render("out.png")                 # raises RenderCheckError if it fails
+```
+
+It looks for neon colors, clipped highlights and straight tile edges (seam check runs when longest side >= 640 px), and for text with `check_text=True`. Pass `ar.RenderLimits(...)` for your own limits.
+
+## Command line
+
+```sh
+astro-render auto-grade f770w.fits f1280w.fits f2100w.fits --look obsidian_prism --bits 16 -o out.png
+astro-render auto-grade --layer accent=f770w.fits --layer gas=f2100w.fits --hdr pq --no-provenance -o hdr.png
+astro-render grade --layer accent=f770w.fits --layer core=f1280w.fits --layer gas=f2100w.fits --palette natural -o natural.png
+astro-render check out.png            # exit code 1 if it fails
+astro-render mosaic tile1.fits tile2.fits --scale 0.11 -o joined.fits
+astro-render short in.png out.mp4 --kind measured --wide --duration 5
+```
+
+Inks for `--layer`: `accent` is the shortest band, `core` the middle one, `gas` the longest.
+
+## Hosted Free Render API (no account required, generous free limits)
+
+```sh
+# List allowed looks, palettes and surveys
+curl "https://render.spacedarkroom.com/v1/styles"
+
+# Render a North-up PNG by target name or sky coordinates (cached 24h at edge)
+curl "https://render.spacedarkroom.com/v1/render?target=M51&look=obsidian_prism&size=1024" -o m51.png
+curl "https://render.spacedarkroom.com/v1/render?ra=202.47&dec=47.2&fov=0.2&size=800&survey=panstarrs&look=auto" -o m51.png
+
+# Upload aligned bands (.npz with 'bands' (3,H,W) or 'r'/'g'/'b' keys, or multipart FITS <= 20 MB)
+curl -X POST --data-binary @bands.npz -H "Content-Type: application/octet-stream" \
+  "https://render.spacedarkroom.com/v1/render?look=obsidian_prism" -o out.png
+
+# Check any PNG (<= 15 MB) for neon & quality metrics
+curl -X POST --data-binary @m51.png -H "Content-Type: image/png" \
+  "https://render.spacedarkroom.com/v1/check"
+```
+
+- `GET /v1/render` params: `target` (or `ra`, `dec`), `fov` (`0.02`–`2.0` deg), `size` (`128`–`1024` px), `survey` (`panstarrs` for `dec >= -30`, `legacy`, or `2mass` all-sky), `look` or `palette`, `bits` (`8` or `16`), `black` (`0`–`10`).
+- Response headers: `X-Cache` (`HIT`/`MISS`), `X-Passed` (`1`/`0`), `X-Neon-Pct`, `X-RA`, `X-Dec`, `X-Render-Ms`.
+- Rate limits: `15` uncached renders/min per IP (`120` cached hits/min per IP), `60` uncached renders/min globally.

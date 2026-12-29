@@ -1,0 +1,49 @@
+name: Tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  style:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ruff
+      - run: ruff check . && ruff format --check .
+      - run: python benchmarks/tables.py --check
+
+  plain-install:
+    # No extras, no ffmpeg, no browser: what a new user gets.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m pip install build && python -m build
+      - run: python -m pip install dist/*.whl pytest
+      - run: rm -r src && python -m pytest -q tests/test_quickstart.py tests/test_grade.py tests/test_auto.py tests/test_styles.py tests/test_hdr.py tests/test_qa.py tests/test_mosaic.py tests/test_cli.py tests/test_e2e_packaging.py
+      - run: astro-render viewer-check examples/viewer/objects.json examples/viewer/assets
+
+  everything:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install build && python -m build
+      - run: python -m pip install "$(ls dist/*.whl)[dev,ocr,remote]"
+      - run: python -m playwright install --with-deps chromium
+      - run: rm -r src && python -m pytest -q
