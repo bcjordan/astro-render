@@ -130,7 +130,46 @@ def speed():
     )
 
 
+def gpu_grade():
+    rows = []
+    for name, result in results("streaming")["grading"].items():
+        rows.append(
+            [
+                name,
+                f"{result['levels']['median_ms']:.2f}",
+                f"{result['grade']['median_ms']:.2f}",
+                f"{result['absolute_error']:.3g}",
+                int(result["code_error_10"]),
+                int(result["code_error_16"]),
+            ]
+        )
+    return table(
+        ["Grade", "Levels (ms)", "Total (ms)", "Max display error", "10-bit error", "16-bit error"], rows
+    )
+
+
+def streaming():
+    rows = []
+    for name, result in results("streaming")["encoding"].items():
+        metrics = result["verification"]
+        rows.append(
+            [
+                name,
+                f"{result['fps']:.2f}",
+                f"{result['raw_bytes'] / 1e6:,.3f}",
+                f"{result['size_bytes'] / 1e6:.3f}",
+                f"{metrics['PSNR_Y']:.2f}",
+                f"{metrics['SSIM']:.5f}",
+                f"{metrics['dark_flat_fraction']:.2%}",
+            ]
+        )
+    return table(
+        ["Writer", "Frames/s", "Raw disk (MB)", "MP4 (MB)", "Luma PSNR (dB)", "SSIM", "Dark spans lost"], rows
+    )
+
+
 TABLES = {
+    "gpu_grade": gpu_grade, "streaming": streaming, "color": colour,
     "colour": colour, "uneven": lambda: colour(True), "fields": by_field, "curves": curves,
     "stars": stars, "mosaic": mosaic, "speed": speed,
 }  # fmt: skip

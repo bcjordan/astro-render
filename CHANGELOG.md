@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.0
+
+- Add native NASA Nancy Grace Roman Space Telescope WFI `.asdf` support behind the optional `astro-render[roman]` extra (`asdf`, `asdf-astropy`, `gwcs`, `lz4`), keeping base dependencies lightweight.
+- Add `Tile.from_asdf(path, cutout=None)` to read `roman.data`, mask `roman.dq` (`DO_NOT_USE | SATURATED | JUMP_DET`) and zero-weight L3 pixels to `NaN`, convert GWCS to a tangent-plane WCS with pixel scale, and populate AVM provenance (`filter`, program ID, `date`, `detector`, `target`).
+- Add `roman_mosaic(...)` and `select_roman_bands(...)` to stitch multi-detector WFI L2 `.asdf` exposures or L3 skycell `coadd.asdf` tiles with automatic wavelength-ordered band selection (`F062`..`F213`) straight into `auto_grade`, `write_hdr_png`, and `write_hdr_mp4`.
+- Add the `"natural"` look to `LOOKS` for true-black natural band-ratio grading in `auto_grade()`.
+- Support `.asdf` inputs directly in `astro-render auto-grade`, `grade`, and `mosaic` CLI commands.
+
+## 0.5.0
+
+- Stream 10-bit HEVC and AV1 to FFmpeg with automatic encoder selection, periodic spatiotemporal blue noise, and measured HDR10 metadata in the MP4 index and keyframes.
+- Add `verify_hdr_stream` for decode, metadata and luma checks.
+- Fuse multi-band CUDA grades, resolve exact percentile ranks in two reads of each band, and add `grade_fused_cuda` for 10- and 16-bit RGB output.
+- Preserve the software HEVC option with `encoder="libx265"`. The default can choose a hardware encoder, and movie dithering has changed.
+
 ## 0.4.2
 
 - Added `--no-provenance` CLI flag to `auto-grade` and `grade` to omit embedded AVM/JSON provenance and sidecar `.json`.

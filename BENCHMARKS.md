@@ -1,6 +1,6 @@
 # Benchmarks
 
-Every table is written by [benchmarks/tables.py](benchmarks/tables.py) from the JSON files in [benchmarks/results](benchmarks/results). The input is public, and the scripts download it.
+Every table is written by [benchmarks/tables.py](benchmarks/tables.py) from the JSON files in [benchmarks/results](benchmarks/results). The inputs are public. The streaming benchmark takes local copies of the three named FITS products.
 
 ## Color on nine public fields
 
@@ -15,7 +15,7 @@ Everything except the curve and the inks is held equal.
 - **Brightness.** The target is the mean OKLab lightness of the default of version 0.2.0. Every other method, the present default included, gets one exposure factor for all bands to reach it. The script stops if any picture misses by 0.01 or more.
 - **The default row is the shipped recipe** with that one exposure factor. As shipped, without the factor, it also passes on all nine fields with 0.0% neon, and the median ratio readable is 87% for the nebulae and 87% for the galaxies.
 
-<!-- table colour -->
+<!-- table color -->
 | Method | Nebulae passed | Neon, median | Galaxies passed | Neon, median | Ratio readable | Highlight range |
 |:--|--:|--:|--:|--:|--:|--:|
 | linear RGB | 0 of 6 | 29.3% | 1 of 3 | 5.5% | 81% | 0.09 |
@@ -123,6 +123,40 @@ Sky positions are exact every 16 pixels and interpolated between. The largest er
 
 ## Speed
 
+### Grading a 4096 × 4096 Webb field
+
+The input consists of three central crops from [SMACS J0723](benchmarks/results/streaming.json), Webb program 2736, in F090W, F150W and F200W. Each crop retains the gap between detector footprints. About 76% of each band is finite. These are native pixels without astrometric alignment. The gap makes this field easier to compress than a fully exposed frame.
+
+The comparison uses the source immediately before 0.5 and the fused default ratio recipe on an L4. Each time is the median of seven synchronized runs after warm-up, with float32 inputs already on the device. Total time includes percentile selection. Both versions selected identical black and white points. The earlier implementation already used four radix passes. The new one uses two reads and preserves the exact ranks within logarithmic bins.
+
+<!-- table gpu_grade -->
+| Grade | Levels (ms) | Total (ms) | Max display error | 10-bit error | 16-bit error |
+|:--|--:|--:|--:|--:|--:|
+| Previous | 3.97 | 21.39 | 1.73e-06 | 1 | 1 |
+| Fused | 3.09 | 5.78 | 1.73e-06 | 1 | 1 |
+<!-- end -->
+
+Errors are maxima against the NumPy grade. The integer columns compare rounded display RGB. The fused path also stayed within one code with blue noise in display RGB, PQ and HLG, at both bit depths. All 4,309,946 reference black pixels stayed black. After conversion back to linear light the largest difference was 3.22e-6, above the 5e-7 floating-point target.
+
+### Streaming HDR video
+
+One 60-frame pan at 3840 × 2160 and 60 frames/s uses the same CPU reference grade, converted to linear light and multiplied by three. The crop starts at row 900 and moves one column per frame. Each row is one timed encode with FFmpeg 7.1.6, eight CPU cores and an L4. Timing includes packing, transfer through the writer, encoding and finalizing the MP4. Timing excludes readback. The movies play at 60 frames/s. None encoded in real time.
+
+<!-- table streaming -->
+| Writer | Frames/s | Raw disk (MB) | MP4 (MB) | Luma PSNR (dB) | SSIM | Dark spans lost |
+|:--|--:|--:|--:|--:|--:|--:|
+| Previous x265 | 4.52 | 1,492.992 | 3.052 | 47.03 | 0.99683 | 5.25% |
+| Streaming x265 | 5.48 | 0.000 | 3.052 | 47.03 | 0.99683 | 5.24% |
+| Streaming HEVC NVENC | 7.84 | 0.000 | 3.154 | 40.76 | 0.98615 | 3.34% |
+| Streaming AV1 NVENC | 8.34 | 0.000 | 5.370 | 51.65 | 0.99890 | 5.11% |
+<!-- end -->
+
+The x265 rows use CRF 16 and the slow preset. NVENC uses CQ 16 and P6. The settings do not imply equal bitrate or quality. Hardware HEVC lost about 6.3 dB relative to streaming x265. AV1 had the highest SSIM and the largest file. The writer stages compressed video and sends raw samples through a host pipe. At this resolution, staging 3,600 raw frames would use 89.58 GB.
+
+All four streams decoded to 60 frames of limited-range BT.2020 PQ with MaxCLL 476 and MaxFALL 9 cd/m². The reference is unquantized luma. PSNR uses a peak of 1023 and SSIM uses 8 × 8 windows. The last column counts how often two dark endpoints eight pixels apart became the same code after decoding. It covers 50,942,731 horizontal or vertical spans with a reference change of 2 to 8 codes in the 0 to 50 nit range. Noise can lower this fraction even when fidelity falls.
+
+### Earlier synthetic timing suite
+
 ![Time per picture on a CPU and a GPU](paper/figures/fig5_time_per_picture.png)
 
 Seconds per square picture, median of five runs after one warm-up. CPU: x86-64 with eight reserved virtual cores. GPU: NVIDIA L4. GPU times exclude the two copies listed in the last rows.
@@ -159,6 +193,10 @@ It is deliberately simple and can be wrong in both directions.
 - The color limits were set by eye on pictures of nebulae from this project.
 
 ## Reproduce
+
+For the streaming check, install the `cuda` extra and FFmpeg. Put the [three Webb products](benchmarks/results/streaming.json) from MAST in a directory named `webb` and run `python benchmarks/measure_stream.py webb`. The script checks the crop hashes and prints a new report without replacing the recorded data. Use `--encoders libx265` to run just the software encoder on a CUDA host.
+
+The earlier tables use the following commands.
 
 ```sh
 python -m pip install '.[bench,dev]'

@@ -1,12 +1,12 @@
-# astro-render 0.4.2
+# astro-render 0.6.0
 
-Python package that turns telescope FITS images into finished color stills and 10-bit HDR10/SDR films. MIT license, Python 3.11+. Needs numpy, scipy, pillow and astropy.
+Python package that turns telescope FITS and NASA Roman ASDF images into finished color stills and 10-bit HDR10/SDR films. MIT license, Python 3.11+. Needs numpy, scipy, pillow and astropy.
 
 ```sh
 pip install astro-render
 ```
 
-Films need `ffmpeg`; HDR films need it with `libx265`. Extras: `astro-render[remote]` reads FITS cutouts straight from HTTP archives (`fsspec` + `aiohttp`), `[ocr]` finds stray text, `[cuda]` renders on a CUDA 12 GPU.
+HDR films use FFmpeg with NVENC, libx265 or libsvtav1. Extras: `astro-render[roman]` reads native NASA Roman WFI `.asdf` files (`asdf`, `asdf-astropy`, `gwcs`, `lz4`), `astro-render[remote]` reads FITS cutouts straight from HTTP archives (`fsspec` + `aiohttp`), `[ocr]` finds stray text, `[cuda]` renders on a CUDA 12 GPU.
 
 Rules that avoid most mistakes:
 
@@ -58,7 +58,7 @@ ar.write_png("out.png", picture, origin="lower")
 
 `auto_grade(bands, *, look=None, detail=0.0, bits=None, black=None, linear=False)`
 
-- `look`: `None` or `"auto"` (plain Auto-Grade), `obsidian_prism`, `prism`, `cathedral_void` (Cathedral Dust on true black), `molten_void` (Molten Amber on true black), `slide_1970_void` (Slide Film 1970 on true black), `deep_space_void`. `projection_print`, `painted_sky` and `large_format` also draw glow, grain, flares or brush strokes that are not in the data.
+- `look`: `None` or `"auto"` (plain Auto-Grade), `obsidian_prism`, `natural`, `prism`, `cathedral_void` (Cathedral Dust on true black), `molten_void` (Molten Amber on true black), `slide_1970_void` (Slide Film 1970 on true black), `deep_space_void`. `projection_print`, `painted_sky` and `large_format` also draw glow, grain, flares or brush strokes that are not in the data.
 - `black=1.5`: set this percentile to black when cloud fills the whole field and there is no empty sky.
 - `detail`: added to the local contrast. `bits`: 8, 16, or None for floats from 0 to 1.
 - `linear=True`: linear light for HDR, above 1 in the highlights.
@@ -96,6 +96,8 @@ sdr_frames = [ar.to8(hdr.hdr_to_sdr(ar.linear_to_pq_bt2020(frame)))] * 24
 outreach.write_film("film_sdr.mp4", sdr_frames, fps=24)
 outreach.sequence_film([still1, still2, still3], "reveal.mp4", kind="measured", hold=0.8, dissolve=0.8, fps=30)
 ```
+
+`codec="av1"` selects AV1. The default is HEVC. Both stream through FFmpeg with a 64-frame blue-noise cycle. `ar.verify_hdr_stream(path, frames)` checks the tags, decodes the film and compares it with a fresh iterable of the original frames. `ar.grade_fused_cuda(bands, bits=10, transfer="pq", frame=0)` returns full-range display-grade RGB codes and percentile levels from float32 CuPy bands.
 
 `transfer="hlg"` writes hybrid log-gamma. `diffuse_white_nits` (180 in PQ) sets display white and `peak_nits` (1000) the ceiling. Offer an SDR file beside every HDR film.
 

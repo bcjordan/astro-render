@@ -48,6 +48,12 @@ def dot3(v, weights):
     return v[..., 0] * float(weights[0]) + v[..., 1] * float(weights[1]) + v[..., 2] * float(weights[2])
 
 
+def peak3(v):
+    """Largest channel per RGB pixel without a reduction over many tiny rows."""
+    maximum = namespace(v).maximum
+    return maximum(maximum(v[..., 0], v[..., 1]), v[..., 2])[..., None]
+
+
 def to_linear(v):
     """sRGB display values to linear light."""
     xp = namespace(v)

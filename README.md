@@ -12,9 +12,10 @@ Align, stitch, and compose multi-band FITS datasets across telescopes into color
 Full one-page Markdown reference: [llms.txt](https://astro-render.bcjordan.com/llms.txt).
 
 ```text
-Use astro-render 0.4.2 (`pip install astro-render`, Python 3.11+).
-- Input bands: 2-D linear arrays on one grid, ordered shortest to longest wavelength. Save FITS outputs with `origin="lower"`.
-- 2D auto-grade: `rgb = ar.auto_grade(bands, bits=8)` or `look="obsidian_prism" | "prism" | "cathedral_void" | "molten_void" | "slide_1970_void" | "deep_space_void"`. Use `black=1.5` when nebula fills the frame.
+Use astro-render 0.6.0 (`pip install astro-render`, Python 3.11+).
+- Input bands: 2-D linear arrays on one grid, ordered shortest to longest wavelength. Save FITS/ASDF outputs with `origin="lower"`.
+- Roman Space Telescope WFI ASDF (`pip install astro-render[roman]`): `tile = ar.Tile.from_asdf("..._cal.asdf", cutout=(ra, dec, arcsec))`; `res = ar.roman_mosaic(paths, look="obsidian_prism", bits=8, hdr_png="still.png")`.
+- 2D auto-grade: `rgb = ar.auto_grade(bands, bits=8)` or `look="obsidian_prism" | "natural" | "prism" | "cathedral_void" | "molten_void" | "slide_1970_void" | "deep_space_void"`. Use `black=1.5` when nebula fills the frame.
 - 2D palettes: `rgb, _ = ar.grade_bands(bands, palette="mineral" | "natural" | "rgb" | "sapphire_crimson" | ...)`
 - 10-bit HDR10: `light = ar.auto_grade(bands, linear=True)`; `ar.write_hdr_png("still.png", light, origin="lower")`; `ar.write_hdr_mp4("film.mp4", frames, fps=24, transfer="pq")`
 - Quality check: `ar.check_render("out.png")` (fails on >5% neon or clipped highlights).
@@ -68,7 +69,7 @@ picture = ar.auto_grade([f770w, f1280w, f2100w], look="obsidian_prism", bits=8)
 | `look=` | Gives |
 |:--|:--|
 | `None` | the plain grade |
-| `obsidian_prism`, `prism`, `cathedral_void`, `molten_void`, `slide_1970_void`, `deep_space_void` | six sets of colors on true black |
+| `obsidian_prism`, `natural`, `prism`, `cathedral_void`, `molten_void`, `slide_1970_void`, `deep_space_void` | seven sets of colors on true black |
 | `projection_print`, `large_format`, `painted_sky` | glow, grain, lens flares or brush strokes, which are not in the data |
 
 If cloud fills the whole field, pass `black=1.5` or so. Without empty sky the grade would take the darkest cloud for sky.
@@ -94,7 +95,11 @@ ar.write_hdr_png("still.png", light, origin="lower")  # 16 bits, BT.2020, PQ
 ar.write_hdr_mp4("film.mp4", frames, fps=24)  # 10-bit HDR10, with measured light levels
 ```
 
-`transfer="hlg"` writes hybrid log-gamma instead. Films need `ffmpeg` with `libx265`. How bright a highlight gets is a choice for display, not a measurement.
+Pass `codec="av1"` for AV1 or `transfer="hlg"` for hybrid log-gamma. FFmpeg reads the frames once through a pipe. It probes NVENC first and falls back to `libx265` for HEVC or `libsvtav1` for AV1. Set `encoder="libx265"` to keep the software encoder. The preset and quality controls depend on the encoder. Leave room for two compressed files while the writer adds HDR10 metadata and moves the MP4 index to the front.
+
+`ar.verify_hdr_stream("film.mp4")` checks tags and decodes the video with FFmpeg. Pass a fresh iterable of the original frames as the second argument to check light levels, luma PSNR, SSIM and dark gradients. Use the same transfer and white level as the writer. See [the measured tradeoffs](BENCHMARKS.md#streaming-hdr-video).
+
+For multi-band float32 CuPy inputs, `ar.grade_bands` fuses the ratio, AgX and Lupton recipes when local contrast is off. `codes, levels = ar.grade_fused_cuda(bands, transfer="pq", bits=10, frame=0)` produces dithered full-range RGB codes from a display grade. Increment `frame` for each picture. The movie writer takes floating-point RGB and handles its own limited-range packing.
 
 ## Which colors to use
 

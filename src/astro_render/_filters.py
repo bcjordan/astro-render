@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache, wraps
 
 import numpy as np
 from scipy import ndimage
@@ -11,6 +12,47 @@ from scipy import ndimage
 from ._color import LUMA, dot3, oklab_to_linear
 
 _WORKERS = max(1, min(8, os.cpu_count() or 1))
+
+
+def row_slices(run, shape):
+    """Call run(slice) on disjoint horizontal strips, writing into a shared output."""
+    if shape[0] * shape[1] < 256_000 or _WORKERS == 1:
+        run(slice(None))
+        return
+    rows = max(1, 65536 // shape[1])
+    with ThreadPoolExecutor(_WORKERS) as pool:
+        list(pool.map(run, (slice(i, i + rows) for i in range(0, shape[0], rows))))
+
+
+def pointwise(fn):
+    """Process large NumPy pictures in row strips, keeping temporaries small and local to a core.
+
+    Only for transforms independent of neighbouring pixels, with scalar settings per picture.
+    Leave device arrays, small pictures and non-image inputs to the original function.
+    """
+
+    @wraps(fn)
+    def apply(*args, **kwargs):
+        if not args:
+            return fn(**kwargs)
+        image, *args = args
+        if (
+            not isinstance(image, np.ndarray)
+            or image.ndim < 2
+            or image.shape[0] * image.shape[1] < 256_000
+            or _WORKERS == 1
+        ):
+            return fn(image, *args, **kwargs)
+        rows = max(1, 65536 // image.shape[1])
+
+        def run(start):
+            return fn(image[start : start + rows], *args, **kwargs)
+
+        with ThreadPoolExecutor(_WORKERS) as pool:
+            chunks = pool.map(run, range(0, len(image), rows))
+            return np.concatenate(list(chunks))
+
+    return apply
 
 
 def smoothstep(a, b, x):
@@ -40,6 +82,45 @@ def blur(a, sigma, sigma_x=None):
         if s > 0:
             a = _strips(lambda q, s=s, ax=axis: ndimage.gaussian_filter1d(q, s, ax, mode="mirror"), a, axis)
     return a
+
+
+@lru_cache(maxsize=32)
+def gaussian_responses(n, sigmas):
+    """Eigenvalues of the sampled, three-sigma Gaussians on a reflected axis.
+
+    Half-sample reflection makes each filter diagonal in the DCT-II basis.
+    Fold weights modulo 2*n so even a kernel wider than the axis is exact.
+    Include the Nyquist bin for the real FFT implementation on the device.
+    """
+    from scipy.fft import rfft
+
+    rows = []
+    for sigma in sigmas:
+        radius = int(3 * sigma + 0.5)
+        x = np.arange(-radius, radius + 1)
+        w = np.exp((-0.5 / (sigma * sigma)) * x**2)
+        folded = np.bincount(x % (2 * n), w / w.sum(), minlength=2 * n)
+        rows.append(rfft(folded).real)
+    return np.array(rows, dtype="f4")
+
+
+def contrast_detail(log, sigmas, weights):
+    """Sum the high-pass responses before a single inverse transform."""
+    from scipy.fft import dctn, idctn
+
+    h, w = log.shape
+    vertical = gaussian_responses(h, sigmas)[:, :h]
+    horizontal = gaussian_responses(w, sigmas)[:, :w]
+    spectrum = dctn(log, workers=_WORKERS, overwrite_x=True)
+
+    def apply(rows):
+        response = 0
+        for y, x, weight in zip(vertical, horizontal, weights):
+            response += weight * (1 - y[rows, None] * x)
+        spectrum[rows] *= response
+
+    row_slices(apply, log.shape)
+    return idctn(spectrum, workers=_WORKERS, overwrite_x=True)
 
 
 def _enlarge(a, shape, k):

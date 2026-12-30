@@ -28,11 +28,19 @@ def _save_json(path, data):
     Path(path).write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
 
 
-def _planes(paths, zero_is_blank):
-    """FITS images on the grid of the first one, as (tiles, arrays)."""
-    from .mosaic import Tile, reproject
+def _load_tile(path, zero_is_blank=False):
+    from .mosaic import Tile
 
-    tiles = [Tile.from_fits(p, zero_is_blank=zero_is_blank) for p in paths]
+    if str(path).lower().endswith(".asdf"):
+        return Tile.from_asdf(path)
+    return Tile.from_fits(path, zero_is_blank=zero_is_blank)
+
+
+def _planes(paths, zero_is_blank):
+    """FITS or Roman ASDF images on the grid of the first one, as (tiles, arrays)."""
+    from .mosaic import reproject
+
+    tiles = [_load_tile(p, zero_is_blank=zero_is_blank) for p in paths]
     first = tiles[0]
     first.wcs.array_shape = first.data.shape
 
@@ -182,9 +190,9 @@ def check(args):
 def mosaic(args):
     from astropy.io import fits
 
-    from .mosaic import Tile, build_mosaic, mosaic_header, tan_grid
+    from .mosaic import build_mosaic, mosaic_header, tan_grid
 
-    tiles = [Tile.from_fits(p, zero_is_blank=args.zero_is_blank) for p in args.tiles]
+    tiles = [_load_tile(p, zero_is_blank=args.zero_is_blank) for p in args.tiles]
     if args.center:
         ra, dec = args.center
     else:

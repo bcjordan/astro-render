@@ -14,7 +14,33 @@ _AVM = "http://www.communicatingastronomy.org/avm/1.0/"
 
 
 def chunk(kind, data):
-    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    crc = zlib.crc32(data, zlib.crc32(kind))
+    return b"".join((struct.pack(">I", len(data)), kind, data, struct.pack(">I", crc)))
+
+
+def compress_rows(rows):
+    """One zlib stream of filtered PNG rows, with independent DEFLATE blocks for large frames."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from ._filters import _WORKERS
+
+    raw = memoryview(rows).cast("B")
+    block = 512 * 1024
+    if len(raw) <= block:
+        return zlib.compress(raw, 6)
+
+    def encode(start):
+        # A sync flush leaves a byte-aligned, non-final block. Each worker starts
+        # with an empty history so it never references a previous worker's data.
+        encoder = zlib.compressobj(6, wbits=-15)
+        end = start + block
+        mode = zlib.Z_FINISH if end >= len(raw) else zlib.Z_SYNC_FLUSH
+        return encoder.compress(raw[start:end]) + encoder.flush(mode)
+
+    with ThreadPoolExecutor(_WORKERS) as pool:
+        parts = list(pool.map(encode, range(0, len(raw), block)))
+    # RFC 1950 header for the default compression level and a 32 KiB window.
+    return b"".join([b"\x78\x9c", *parts, struct.pack(">I", zlib.adler32(raw))])
 
 
 def text_chunk(key, value):

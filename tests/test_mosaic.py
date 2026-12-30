@@ -207,6 +207,14 @@ def test_step_one_is_exact_and_the_error_of_larger_steps_is_reported():
     assert errors[0] == 0 < errors[1] < errors[2] / 8
 
 
+def test_identical_tangent_plane_keeps_the_full_footprint():
+    grid = M.tan_grid(359.999, -70.0, 63, 0.1)
+    a = np.random.default_rng(7).normal(size=grid.array_shape).astype("f4")
+    same, keep = M.reproject(a, grid, grid)
+    assert keep.all()
+    np.testing.assert_allclose(same, a, atol=1e-7, rtol=0)
+
+
 def test_joined_header_keeps_the_shared_cards():
     grid = M.tan_grid(83.6, 22.0, 100, 0.1)
     base = {"TELESCOP": "HST", "INSTRUME": "WFC3", "FILTER": "F502N", "BUNIT": "ELECTRONS/S", "OBJECT": "M1"}

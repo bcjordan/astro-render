@@ -287,6 +287,11 @@ def _prism(g):
     return _tint(_true_black(g, 0.025, 1.02, 0.16), g.ab, 1.28, 0.05, 0.65)
 
 
+def _natural(g):
+    """True black sky with restrained, faithful band-ratio colour."""
+    return _tint(_true_black(g, 0.022, 1.00, 0.12), g.ab, 1.02, 0.045, 0.58)
+
+
 def _jewel(warm, middle, cool, keep, toe, power, acutance, fade):
     """A look that recolours the band axis: long, balanced and short light get a (hue, chroma) each.
 
@@ -518,6 +523,7 @@ def _painted_sky(g, seed=8):
 LOOKS = {
     "auto": lambda g: to_display(fit_gamut(np.dstack([g.light, g.ab]))),
     "obsidian_prism": _jewel((34, 0.175), (86, 0.048), (246, 0.088), 0.45, 0.028, 1.02, 0.18, 0.62),
+    "natural": _natural,
     "prism": _prism,
     "cathedral_void": _jewel((28, 0.175), (56, 0.055), (234, 0.082), 0.22, 0.035, 1.08, 0.17, 0.66),
     "molten_void": _jewel((58, 0.155), (80, 0.075), (242, 0.042), 0.15, 0.036, 1.08, 0.15, 0.52),

@@ -1,4 +1,4 @@
-"""Ramps, asinh stretch, four tone curves (ratio, AgX, filmic, Lupton) and a colour limiter.
+"""Ramps, asinh stretch, four tone curves (ratio, AgX, filmic, Lupton) and a color limiter.
 
     from astro_render.grade import colorize, develop, stretch, to8
     one = colorize(stretch(image, lo, hi), "silver_gold_darkroom")
@@ -7,13 +7,12 @@
     picture, levels = grade_bands([short, middle, long], palette="natural")
 
 Pictures are display-referred RGB in 0 to 1. Every array function accepts NumPy or CuPy
-arrays. The results are for looking at: the mapping from flux to colour is not invertible."""
+arrays. The results are for looking at: the mapping from flux to color is not invertible."""
 
 from __future__ import annotations
 
 import functools
 import struct
-import zlib
 from pathlib import Path
 
 import numpy as np
@@ -26,21 +25,25 @@ from ._color import (
     namespace,
     oklab_to_linear,
     oklch,
+    peak3,
     to_display,
     to_linear,
 )
+from ._filters import _strips, contrast_detail, pointwise, row_slices
 from .palettes import PALETTES, Palette, _ink  # noqa: F401
 from .qa import load_rgb
 
 __all__ = [
     "PALETTES",
     "Palette",
+    "PinnedGrade",
     "agx",
     "colorize",
     "develop",
     "filmic",
     "finish",
     "grade_bands",
+    "grade_fused_cuda",
     "load_rgb",
     "local_contrast",
     "lupton",
@@ -62,7 +65,7 @@ CEILING = 0.985
 
 # --------------------------------------------------------------------------- ramps
 def _planck_xyz(kelvin):
-    """CIE 1931 colour of a black body, with the analytic matching functions of Wyman et al. (2013)."""
+    """CIE 1931 color of a black body, with the analytic matching functions of Wyman et al. (2013)."""
     w = np.arange(380.0, 781.0, 2.0)
     radiance = w**-5.0 / np.expm1(1.438777e7 / (w * kelvin))
 
@@ -80,7 +83,7 @@ def _planck_xyz(kelvin):
 
 
 def _blackbody_ramp(x):
-    """OKLab ramp whose colour runs from 1300 K to 5000 K while lightness rises evenly."""
+    """OKLab ramp whose color runs from 1300 K to 5000 K while lightness rises evenly."""
     xyz_to_rgb = np.array([[3.2406, -1.5372, -0.4986], [-0.9689, 1.8758, 0.0415], [0.0557, -0.2040, 1.0570]])
     kelvin = 1300 * (5000 / 1300) ** x
     white = np.maximum(xyz_to_rgb @ _planck_xyz(6500), 0)
@@ -89,7 +92,7 @@ def _blackbody_ramp(x):
     for i in knots:
         rgb = np.maximum(xyz_to_rgb @ _planck_xyz(kelvin[i]), 0) / white
         q = linear_to_oklab(np.float32(rgb / (rgb @ LUMA)))
-        tint.append(q[1:] / q[0])  # colour per unit lightness
+        tint.append(q[1:] / q[0])  # color per unit lightness
     lightness = 0.965 * x**0.92
     ab = np.stack([np.interp(x, x[knots], np.array(tint)[:, i]) for i in (0, 1)], 1)
     chroma = np.hypot(*ab.T) * lightness
@@ -129,11 +132,16 @@ def lut(name, n=1024):
     return _lut(name, n).copy()
 
 
+@pointwise
 def colorize(x, name):
     """Map values in 0 to 1 through a palette, interpolating between entries. NaN becomes black."""
     xp = namespace(x)
     table = xp.asarray(_lut(name, 1024))
-    v = xp.clip(xp.nan_to_num(x), 0, 1) * 1023
+    if xp is not np and x.dtype == np.float32:
+        from . import _cuda
+
+        return _cuda.colorize(x, table)
+    v = xp.fmin(xp.fmax(x, 0), 1) * 1023
     i = xp.minimum(v.astype("i4"), 1022)
     f = (v - i)[..., None].astype("f4")
     return table[i] * (1 - f) + table[i + 1] * f
@@ -146,6 +154,7 @@ def normalize(x, lo, hi):
     return namespace(x).maximum((x - lo) / (hi - lo), 0)
 
 
+@pointwise
 def stretch(x, lo, hi, k=8.0, gamma=1.0):
     """asinh stretch that takes lo to 0 and hi to 1. Above hi values keep rising slowly.
 
@@ -153,8 +162,13 @@ def stretch(x, lo, hi, k=8.0, gamma=1.0):
     if not hi > lo:
         raise ValueError("hi must be greater than lo")
     xp = namespace(x)
+    if xp is not np and x.dtype == np.float32:
+        from . import _cuda
+
+        return _cuda.stretch(x, lo, hi - lo, k, np.arcsinh(k), gamma)
     y = xp.arcsinh(xp.maximum((x - lo) / (hi - lo), 0) * k) / np.arcsinh(k)
-    return xp.where(y > 1, 1 + xp.tanh((y - 1) * 0.8) * 0.9, y) ** gamma
+    y = xp.where(y > 1, 1 + xp.tanh((y - 1) * 0.8) * 0.9, y)
+    return y if gamma == 1 else y**gamma
 
 
 # --------------------------------------------------------------------------- tone curves
@@ -168,13 +182,18 @@ _AGX_IN = np.float32(
 _AGX_OUT = np.linalg.inv(_AGX_IN).astype("f4")
 
 
+@pointwise
 def agx(rgb, exposure=0.0, saturation=1.0):
     """AgX display transform: linear light in, display RGB out.
 
     The transform is by Troy Sobotka; the polynomial for its curve is by Benjamin Wrensch.
-    Bright saturated colour fades toward white instead of pinning one channel at its limit."""
+    Bright saturated color fades toward white instead of pinning one channel at its limit."""
     xp = namespace(rgb)
-    v = matmul3(xp.maximum(rgb * 2.0**exposure, 0).astype("f4"), _AGX_IN)
+    if xp is not np and rgb.dtype == np.float32:
+        from . import _cuda
+
+        return _cuda.agx(rgb, exposure, saturation)
+    v = matmul3(xp.maximum(rgb * 2.0**exposure, 0).astype("f4", copy=False), _AGX_IN)
     x = xp.clip((xp.log2(xp.maximum(v, 1e-10)) + 12.47393) / 16.5, 0, 1)
     y = (((((15.5 * x - 40.14) * x + 31.96) * x - 6.868) * x + 0.4298) * x + 0.1191) * x - 0.00232
     grey = dot3(y, LUMA)[..., None]
@@ -182,23 +201,29 @@ def agx(rgb, exposure=0.0, saturation=1.0):
     return xp.clip(matmul3(xp.maximum(y, 0), _AGX_OUT), 0, 1) * CEILING
 
 
+@pointwise
 def filmic(rgb, exposure=0.0, gamma=1.72, saturation=1.05, floor=(0, 0, 0)):
     """Exponential shoulder, half on brightness and half per channel; highlights roll to warm ivory.
 
     floor is an 8-bit RGB value for black, normally zero."""
     xp = namespace(rgb)
-    x = xp.maximum(rgb * 2.0**exposure, 0).astype("f4")
+    if xp is not np and rgb.dtype == np.float32:
+        from . import _cuda
+
+        return _cuda.filmic(rgb, exposure, gamma, saturation, floor)
+    x = xp.maximum(rgb * 2.0**exposure, 0).astype("f4", copy=False)
     grey = dot3(x, (0.25, 0.60, 0.15))[..., None]
     x = xp.maximum(grey + (x - grey) * saturation, 0)
-    peak = x.max(-1, keepdims=True) + 1e-6
+    peak = peak3(x) + 1e-6
     y = 0.5 * x * (1 - xp.exp(-1.25 * peak)) / peak + 0.5 * (1 - xp.exp(-1.25 * x))
     warm = xp.clip((peak - 1.4) / 2.8, 0, 1) ** 1.3
-    ivory = y.max(-1, keepdims=True) * xp.asarray(np.float32([1, 0.955, 0.86]))
+    ivory = peak3(y) * xp.asarray(np.float32([1, 0.955, 0.86]))
     y = y + (ivory - y) * warm * 0.65
     base = xp.asarray(np.float32(floor)) / 255
     return base + (1 - base) * xp.clip(y, 0, 1) ** (1 / gamma) * CEILING
 
 
+@pointwise
 def lupton(rgb, exposure=0.0, stretch=0.5, Q=8.0):
     """The curve of Lupton et al. (2004): one factor per pixel, so the ratios between channels survive.
 
@@ -206,30 +231,40 @@ def lupton(rgb, exposure=0.0, stretch=0.5, Q=8.0):
     kept as floating point. Give it linear light: a curve applied to each band beforehand would
     already have changed the ratios."""
     xp = namespace(rgb)
-    x = xp.maximum(rgb * 2.0**exposure, 0).astype("f4")
-    mean = x.mean(-1, keepdims=True)
+    if xp is not np and rgb.dtype == np.float32:
+        from . import _cuda
+
+        return _cuda.lupton(rgb, exposure, stretch, Q)
+    x = xp.maximum(rgb * 2.0**exposure, 0).astype("f4", copy=False)
+    mean = ((x[..., 0] + x[..., 1] + x[..., 2]) / 3)[..., None]
     slope = 0.1 / np.arcsinh(0.1 * Q)
     y = x * (xp.arcsinh(mean * (Q / stretch)) * slope / xp.maximum(mean, 1e-20))
-    return y / xp.maximum(y.max(-1, keepdims=True), 1) * CEILING
+    return y / xp.maximum(peak3(y), 1) * CEILING
 
 
+@pointwise
 def ratio(rgb, exposure=0.0, softening=60.0, gamma=1.5, shadow=4.0):
     """One brightness factor per pixel, then display encoding: the default for several bands.
 
     The total light goes through an asinh curve (softening, gamma) that sets the OKLab lightness of
-    the pixel. All channels get the same factor, so a mix of inks keeps its colour, and with it the
+    the pixel. All channels get the same factor, so a mix of inks keeps its color, and with it the
     ratio between bands, from faint gas to bright cores. Two exceptions: light too bright for its
-    colour moves toward white at the same brightness, and shadow strengthens colour in dark pixels,
+    color moves toward white at the same brightness, and shadow strengthens color in dark pixels,
     where the eye and the screen lose it. shadow=0 turns that off."""
     xp = namespace(rgb)
-    x = xp.maximum(rgb, 0).astype("f4") * 2.0**exposure
+    if xp is not np and rgb.dtype == np.float32:
+        from . import _cuda
+
+        return _cuda.ratio(rgb, exposure, softening, gamma, shadow, _TOP)
+    x = xp.maximum(rgb, 0).astype("f4", copy=False)
+    x *= 2.0**exposure
     y = dot3(x, LUMA)[..., None]
     light = _TOP * xp.tanh((xp.arcsinh(softening * y) / np.arcsinh(softening)) ** gamma / _TOP)
     want = light**3  # OKLab lightness to luminance
     x = x * (want / xp.maximum(y, 1e-12))
     x = xp.maximum(want + (x - want) * (1 + shadow * xp.maximum(1 - light / 0.5, 0) ** 2), 0)
     x = x * (want / xp.maximum(dot3(x, LUMA)[..., None], 1e-12))
-    peak = x.max(-1, keepdims=True)
+    peak = peak3(x)
     x = xp.where(peak > 1, want + (x - want) * ((1 - want) / xp.maximum(peak - want, 1e-6)), x)
     return (to_display(x) * CEILING).astype("f4")
 
@@ -243,15 +278,64 @@ def local_contrast(rgb, amount=0.4, scales=((1, 0.45), (3, 0.38), (12, 0.28), (4
 
     ref is image width divided by 2560; it keeps the scales the same share of the picture."""
     xp = namespace(rgb)
+    filters = [(max(size * 4 * ref, 0.5), weight) for size, weight in scales]
+    # A Fourier transform would spread even a single NaN over the entire frame.
+    # Keep spatial filtering for missing data and for small or narrow kernels.
+    spectral = (
+        rgb.ndim == 3
+        and rgb.shape[2] == 3
+        and rgb.shape[0] * rgb.shape[1] >= 16384
+        and sum(s for s, _ in filters) >= 16
+    )
+    if spectral:
+        sigmas, weights = zip(*filters)
+        if xp is not np and rgb.dtype == np.float32:
+            from . import _cuda
+
+            result = _cuda.local_contrast(rgb, amount, sigmas, weights)
+            if result is not None:
+                return result
+    log = xp.log(dot3(rgb, (0.25, 0.60, 0.15)) + 0.03).astype("f4")
+    if spectral and xp is np and np.isfinite(log).all():
+        detail = contrast_detail(log, sigmas, weights)
+        return rgb * np.exp(np.clip(amount * detail, -0.9, 0.75))[..., None]
     if xp is np:
-        from scipy.ndimage import gaussian_filter
+        from scipy.ndimage import gaussian_filter1d
+
+        def gaussian_filter(a, sigma, truncate):
+            for axis in (0, 1):
+                a = _strips(lambda strip: gaussian_filter1d(strip, sigma, axis, truncate=truncate), a, axis)
+            return a
     else:
         from cupyx.scipy.ndimage import gaussian_filter
-    log = xp.log(dot3(rgb, (0.25, 0.60, 0.15)) + 0.03).astype("f4")
     detail = 0
-    for size, weight in scales:
-        detail = detail + weight * (log - gaussian_filter(log, max(size * 4 * ref, 0.5), truncate=3))
+    for sigma, weight in filters:
+        detail = detail + weight * (log - gaussian_filter(log, sigma, truncate=3))
     return rgb * xp.exp(xp.clip(amount * detail, -0.9, 0.75))[..., None]
+
+
+def _mix_cpu(layers):
+    """Tint same-sized planes, reusing a single plane of scratch space per strip."""
+    light = np.empty((*layers[0][0].shape, 3), "f4")
+
+    def mix(rows):
+        out = light[rows]
+        work = np.empty(out.shape[:2], "f4")
+        for i, (a, ink) in enumerate(layers):
+            if a.dtype == np.float32:
+                plane = np.fmax(a[rows], 0)
+                np.minimum(plane, np.finfo("f4").max, out=plane)
+            else:
+                plane = np.nan_to_num(np.maximum(a[rows], 0), copy=False).astype("f4", copy=False)
+            for c in range(3):
+                if i:
+                    np.multiply(plane, ink[c], out=work)
+                    out[..., c] += work
+                else:
+                    np.multiply(plane, ink[c], out=out[..., c])
+
+    row_slices(mix, light.shape)
+    return light
 
 
 def develop(layers, palette, tone="ratio", exposure=0.0, detail=0.0, **tone_options):
@@ -261,9 +345,9 @@ def develop(layers, palette, tone="ratio", exposure=0.0, detail=0.0, **tone_opti
     names (gas, core, accent, dust) or a linear RGB triple. tone is one of
 
     - "ratio" (options: softening, gamma, shadow): one factor per pixel, so the tinted sum keeps its
-      colour at every brightness. Use normalize() on the layers, not stretch().
+      color at every brightness. Use normalize() on the layers, not stretch().
     - "agx" (options: saturation) or "filmic" (gamma, saturation, floor): gentle highlights, but
-      bright regions fade toward white, so colour no longer gives the ratio between bands.
+      bright regions fade toward white, so color no longer gives the ratio between bands.
     - "lupton" (stretch, Q): one factor per pixel too, exactly as in Lupton et al. (2004). Use
       normalize() on the layers and leave detail at 0."""
     if not layers:
@@ -271,11 +355,20 @@ def develop(layers, palette, tone="ratio", exposure=0.0, detail=0.0, **tone_opti
     if tone not in _TONES:
         raise ValueError(f"tone must be one of {', '.join(_TONES)}")
     inks = PALETTES[palette].inks
-    light = 0
-    for a, ink in layers:
-        xp = namespace(a)
-        rgb = xp.asarray(np.float32(inks[ink] if isinstance(ink, str) else ink))
-        light = light + xp.nan_to_num(xp.maximum(a, 0)).astype("f4")[..., None] * rgb
+    layers = [(a, np.float32(inks[ink] if isinstance(ink, str) else ink)) for a, ink in layers]
+    xp = namespace(layers[0][0])
+    same = all(a.shape == layers[0][0].shape and ink.shape == (3,) for a, ink in layers)
+    if xp is np and same and layers[0][0].ndim == 2:
+        light = _mix_cpu(layers)
+    elif xp is not np and same:
+        from . import _cuda
+
+        light = _cuda.mix(layers)
+    else:
+        light = 0
+        for a, ink in layers:
+            plane = xp.nan_to_num(xp.maximum(a, 0), copy=False).astype("f4", copy=False)
+            light = light + plane[..., None] * xp.asarray(ink)
     if detail:
         light = local_contrast(light, detail, ref=light.shape[1] / 2560)
     return _TONES[tone](light, exposure, **tone_options)
@@ -321,10 +414,15 @@ def recipe(several, tone=None, palette=None):
 def percentile_levels(image, lo, hi):
     """Black and white points from percentiles of the measured pixels."""
     xp = namespace(image)
-    good = image[xp.isfinite(image)]
-    if not good.size:
-        raise ValueError("the image holds no measured pixels")
-    a, b = xp.percentile(good, xp.asarray([lo, hi]))
+    if xp is not np and image.dtype == np.float32 and image.size < 2**31:
+        from . import _cuda
+
+        a, b = _cuda.levels(image, lo, hi)
+    else:
+        good = image[xp.isfinite(image)]
+        if not good.size:
+            raise ValueError("the image holds no measured pixels")
+        a, b = xp.percentile(good, [lo, hi], overwrite_input=True)
     if not b > a:
         raise ValueError("the image is flat between those percentiles; change lo or hi")
     return float(a), float(b)
@@ -373,6 +471,67 @@ def grade_bands(bands, tone=None, detail=0.0, **settings):
     tone = tone or _tone_of(palette)
     palette, lo, hi = (q.pop(k) for k in ("palette", "lo", "hi"))
     levels = [percentile_levels(a, lo, hi) for a, _ in pairs]
+    return _render_bands(pairs, several, palette, tone, detail, levels, q)
+
+
+def _can_fuse(pairs, tone, q):
+    keys = {
+        "ratio": {"softening", "gamma", "shadow"},
+        "agx": {"softening", "gamma", "saturation"},
+        "lupton": {"stretch", "Q"},
+    }
+    return (
+        tone in keys
+        and 0 < len(pairs) <= 8
+        and q.keys() <= keys[tone] | {"gain", "limit", "exposure"}
+        and q["gain"] >= 0
+        and (q.get("limit") or 0) >= 0
+        and all(
+            namespace(a) is not np
+            and a.dtype == np.float32
+            and a.ndim == 2
+            and a.shape == pairs[0][0].shape
+            and a.size
+            and (isinstance(ink, str) or np.shape(ink) == (3,))
+            for a, ink in pairs
+        )
+    )
+
+
+def grade_fused_cuda(bands, tone=None, *, bits=10, transfer=None, frame=0, **settings):
+    """Grade up to eight float32 CuPy bands into full-range 10- or 16-bit RGB.
+
+    Uses the same multi-band settings and levels as grade_bands. The output
+    is display RGB unless transfer is "pq" or "hlg", which converts the
+    display picture back to linear light and then to BT.2020 at default
+    diffuse white. frame indexes the 64-frame dither cycle. Returns codes
+    and levels. No local contrast or style passes are applied.
+    """
+    from .hdr import _check_bits
+
+    bits = _check_bits(bits)
+    if not bits or transfer not in (None, "pq", "hlg"):
+        raise ValueError("expected bits=10 or 16 and transfer=None, pq or hlg")
+    pairs = _paired(list(bands))
+    palette = settings.get("palette")
+    tone = tone or _tone_of(palette)
+    q = recipe(True, tone, palette) | settings
+    if not _can_fuse(pairs, tone, {k: v for k, v in q.items() if k not in ("lo", "hi", "palette")}):
+        raise ValueError("expected equal float32 CuPy bands and a ratio, agx or lupton recipe")
+    from . import _cuda
+
+    palette, lo, hi = (q.pop(k) for k in ("palette", "lo", "hi"))
+    levels = [percentile_levels(a, lo, hi) for a, _ in pairs]
+    return _cuda.grade_fused_cuda(
+        pairs, levels, palette, tone, q, bits=bits, transfer=transfer, frame=frame
+    ), levels
+
+
+def _render_bands(pairs, several, palette, tone, detail, levels, q):
+    if several and not detail and _can_fuse(pairs, tone, q):
+        from . import _cuda
+
+        return _cuda.grade_fused_cuda(pairs, levels, palette, tone, q), levels
     if several and tone in ("lupton", "ratio"):
         light = [normalize(a, *v) for (a, _), v in zip(pairs, levels)]
     else:
@@ -388,14 +547,80 @@ def grade_bands(bands, tone=None, detail=0.0, **settings):
     return (restrain(picture, limit) if limit else picture), levels
 
 
+class PinnedGrade:
+    """Reusable host and device buffers for a sequence of equal-size multi-band grades.
+
+    Requires CuPy. Fill ``buffers.bands`` directly with float32 data, or pass
+    the bands to ``buffers.grade(bands)``. The returned uint8 array is reused on
+    the next call, so copy pictures you need to keep. ``buffers.levels`` holds
+    the latest black and white points. Use one instance per concurrent caller.
+
+    For example, ``buffers = PinnedGrade((height, width))`` accepts three bands
+    from short to long wavelength. Set inks explicitly for a different order.
+    Host memory is page-locked for the lifetime of the buffers and their views.
+    """
+
+    def __init__(self, shape, inks=("accent", "core", "gas")):
+        import cupy as cp
+        import cupyx
+
+        h, w = shape
+        self.inks = tuple(inks)
+        if not self.inks or h <= 0 or w <= 0:
+            raise ValueError("expected nonempty bands and a positive height and width")
+        self.bands = cupyx.empty_pinned((len(self.inks), h, w), dtype="f4")
+        self.picture = cupyx.empty_pinned((h, w, 3), dtype="u1")
+        self.levels = None
+        self._upload = cp.cuda.Stream(non_blocking=True)
+        with self._upload:
+            self._planes = [cp.empty((h, w), "f4") for _ in self.inks]
+        self._ready = [cp.cuda.Event(disable_timing=True) for _ in self.inks]
+
+    def grade(self, bands=None, *, seed=5, tone=None, detail=0.0, **settings):
+        """Run grade_bands and to8, overlapping the next upload with percentile selection."""
+        import cupy as cp
+
+        palette = settings.get("palette")
+        tone = tone or _tone_of(palette)
+        if tone is None:
+            raise ValueError("pinned grading requires a tone curve")
+        q = recipe(True, tone, palette) | settings
+        palette, lo, hi = (q.pop(k) for k in ("palette", "lo", "hi"))
+        if bands is not None and len(bands) != len(self.inks):
+            raise ValueError("expected one band per ink")
+        stream = cp.cuda.get_current_stream()
+        levels = []
+        try:
+            for i, (src, dst, ready) in enumerate(zip(self.bands, self._planes, self._ready)):
+                if bands is not None:
+                    if bands[i].shape != src.shape:
+                        raise ValueError("band shape does not match the pinned buffers")
+                    np.copyto(src, bands[i], casting="no")
+                dst.set(src, stream=self._upload)
+                ready.record(self._upload)
+            for plane, ready in zip(self._planes, self._ready):
+                stream.wait_event(ready)
+                levels.append(percentile_levels(plane, lo, hi))
+        finally:
+            self._upload.synchronize()
+        pairs = list(zip(self._planes, self.inks))
+        rgb, self.levels = _render_bands(pairs, True, palette, tone, detail, levels, q)
+        return to8(rgb, seed).get(out=self.picture)
+
+
+@pointwise
 def restrain(rgb, limit=0.070, warm_limit=0.15):
     """Lower the chroma of a finished picture while keeping its lightness.
 
     Pink, violet, blue, teal and green are held below ``limit``; warm hues may reach
-    ``warm_limit``. This changes assigned colour, so say so in the caption, and look at the
+    ``warm_limit``. This changes assigned color, so say so in the caption, and look at the
     result: it cannot repair a picture whose palette was wrong to begin with."""
     xp = namespace(rgb)
-    lab = linear_to_oklab(to_linear(rgb.astype("f4")))
+    if xp is not np and rgb.dtype == np.float32:
+        from . import _cuda
+
+        return _cuda.restrain(rgb, limit, warm_limit)
+    lab = linear_to_oklab(to_linear(rgb.astype("f4", copy=False)))
     a, b = lab[..., 1], lab[..., 2]
     chroma = xp.hypot(a, b) + 1e-7
     hue = xp.degrees(xp.arctan2(b, a)) % 360
@@ -407,7 +632,9 @@ def restrain(rgb, limit=0.070, warm_limit=0.15):
     warm = ramp(12, 32) * (1 - ramp(98, 122))
     cap = limit + (warm_limit - limit) * warm
     k = cap * xp.tanh(chroma / cap) / chroma
-    out = oklab_to_linear(xp.stack([lab[..., 0], a * k, b * k], -1))
+    a *= k
+    b *= k
+    out = oklab_to_linear(lab)
     return xp.clip(to_display(xp.maximum(out, 0)), 0, CEILING)
 
 
@@ -415,8 +642,22 @@ def restrain(rgb, limit=0.070, warm_limit=0.15):
 def to8(rgb, seed=5):
     """8-bit integers with one level of dither, so smooth skies do not band. Exact black stays black."""
     xp = namespace(rgb)
+    if xp is not np and rgb.dtype in (np.float32, np.float64):
+        from . import _cuda
+
+        return _cuda.to8(rgb, _cuda.noise(rgb.shape, seed))
     noise = xp.random.default_rng(seed).random(rgb.shape, dtype="f4")
-    return xp.where(rgb > 0, xp.clip(rgb * 255 + noise * 0.98, 0, 255), 0).astype("u1")
+    noise *= 0.98
+    values = rgb * 255
+    if values.dtype.kind != "f" or values.dtype.itemsize < 4:
+        values = values.astype("f4")
+    values += noise
+    if rgb.dtype.kind == "f":
+        # Noise is strictly below 1, so a non-positive value still truncates to black.
+        xp.fmax(values, 0, out=values)
+        xp.minimum(values, 255, out=values)
+        return values.astype("u1")
+    return xp.where(rgb > 0, xp.clip(values, 0, 255), 0).astype("u1")
 
 
 def to16(rgb):
@@ -436,9 +677,9 @@ def write_png(path, image, origin="upper", provenance=None, wcs=None):
     stored as JSON in a text chunk named astro-render, and as Astronomy Visualization Metadata in
     an XMP chunk. wcs adds the position on the sky; it describes the picture in FITS order,
     whichever origin was used. Pillow cannot write 16-bit RGB, so the file is built here."""
-    from ._metadata import chunk, png_chunks
+    from ._metadata import chunk, compress_rows, png_chunks
 
-    a = np.asarray(image)
+    a = np.asarray(image) if namespace(image) is np else image.get()
     if a.ndim != 3 or a.shape[2] != 3 or a.dtype not in (np.uint8, np.uint16):
         raise ValueError("expected a height x width x 3 array of uint8 or uint16")
     if origin not in ("upper", "lower"):
@@ -446,20 +687,19 @@ def write_png(path, image, origin="upper", provenance=None, wcs=None):
     if origin == "lower":
         a = a[::-1]
     depth = a.dtype.itemsize * 8
-    rows = a.astype(">u2" if depth == 16 else "u1").reshape(a.shape[0], -1)
-    raw = rows.view("u1").reshape(a.shape[0], -1).astype("i2")
+    rows = np.ascontiguousarray(a, dtype=">u2" if depth == 16 else "u1")
+    raw = rows.view("u1").reshape(a.shape[0], -1)
     step = 3 * depth // 8
-    filtered = raw.copy()
-    filtered[:, step:] -= raw[:, :-step]  # PNG filter 1: difference from the pixel to the left
     body = np.empty((a.shape[0], raw.shape[1] + 1), "u1")
-    body[:, 0], body[:, 1:] = 1, filtered & 255
+    body[:, 0], body[:, 1 : step + 1] = 1, raw[:, :step]
+    np.subtract(raw[:, step:], raw[:, :-step], out=body[:, step + 1 :])  # PNG Sub wraps modulo 256
     head = struct.pack(">IIBBBBB", a.shape[1], a.shape[0], depth, 2, 0, 0, 0)
     Path(path).write_bytes(
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", head)
         + chunk(b"sRGB", b"\0")
         + png_chunks(provenance, wcs)
-        + chunk(b"IDAT", zlib.compress(body.tobytes(), 6))
+        + chunk(b"IDAT", compress_rows(body))
         + chunk(b"IEND", b"")
     )
     return Path(path)

@@ -1,0 +1,275 @@
+{
+  "observations": [
+    {
+      "shape": [
+        4755,
+        10272
+      ],
+      "y": 329,
+      "x": 3088,
+      "sha256": "7259e09876bfb9dfe9ecda90fb3e9a50d2b18b7f700a0571e0fde02809279f57",
+      "finite": 12742003,
+      "crval": [
+        110.75550599158508,
+        -73.46776833491359
+      ],
+      "file": "jw02736-o001_t001_nircam_clear-f090w_i2d.fits"
+    },
+    {
+      "shape": [
+        4756,
+        10273
+      ],
+      "y": 330,
+      "x": 3088,
+      "sha256": "1b54f72d1dc3e2be4a804e923dac1c3adf8ebd0fcf72fcae330ec7c0f3d772aa",
+      "finite": 12744269,
+      "crval": [
+        110.75548767968992,
+        -73.4677703762912
+      ],
+      "file": "jw02736-o001_t001_nircam_clear-f150w_i2d.fits"
+    },
+    {
+      "shape": [
+        4762,
+        10277
+      ],
+      "y": 333,
+      "x": 3090,
+      "sha256": "a36a0a61295162bb92217fe4645c9bf2d74b2673c467380163e3982cb7dbb5ca",
+      "finite": 12728017,
+      "crval": [
+        110.75544484290191,
+        -73.46776621515309
+      ],
+      "file": "jw02736-o001_t001_nircam_clear-f200w_i2d.fits"
+    }
+  ],
+  "hardware": "L4, eight CPU cores",
+  "numpy": "2.6.0",
+  "cupy": "14.3.0",
+  "ffmpeg": "7.1.6",
+  "grading": {
+    "Previous": {
+      "levels": {
+        "median_ms": 3.972735000001393,
+        "samples_ms": [
+          4.001819999999157,
+          3.9604380000000106,
+          3.9659329999999215,
+          3.9767640000007987,
+          3.972735000001393,
+          3.9938279999987003,
+          3.9543059999989083
+        ]
+      },
+      "grade": {
+        "median_ms": 21.391575000000884,
+        "samples_ms": [
+          22.226916999999347,
+          21.472455999999696,
+          21.391575000000884,
+          21.38895900000115,
+          21.520599000000473,
+          21.34955400000038,
+          21.31136399999889
+        ]
+      },
+      "absolute_error": 1.7285346984863281e-06,
+      "black_drift": 0.0,
+      "code_error_10": 1.0,
+      "code_error_16": 1.0,
+      "points": [
+        [
+          0.18452496826648712,
+          0.5680576100349581
+        ],
+        [
+          0.18978483974933624,
+          0.8614880733489998
+        ],
+        [
+          0.1511058807373047,
+          0.889280614376065
+        ]
+      ]
+    },
+    "Fused": {
+      "levels": {
+        "median_ms": 3.0904649999996536,
+        "samples_ms": [
+          3.1671220000006883,
+          3.0904649999996536,
+          3.140732999998619,
+          3.0711859999996705,
+          3.1009519999987134,
+          3.060301999999737,
+          3.063303999999434
+        ]
+      },
+      "grade": {
+        "median_ms": 5.784132000000497,
+        "samples_ms": [
+          6.040612999999695,
+          5.7229760000012675,
+          5.651338999999922,
+          5.701558000000162,
+          5.787922999999751,
+          5.784132000000497,
+          5.817359999999994
+        ]
+      },
+      "absolute_error": 1.7285346984863281e-06,
+      "black_drift": 0.0,
+      "code_error_10": 1.0,
+      "code_error_16": 1.0,
+      "points": [
+        [
+          0.18452496826648712,
+          0.5680576100349581
+        ],
+        [
+          0.18978483974933624,
+          0.8614880733489998
+        ],
+        [
+          0.1511058807373047,
+          0.889280614376065
+        ]
+      ],
+      "stbn_error_10": 1.0,
+      "stbn_error_16": 1.0,
+      "reference_black_pixels": 4309946,
+      "linear_error": 3.2186508178710938e-06,
+      "pq_10_error": 1.0,
+      "pq_16_error": 1.0,
+      "hlg_10_error": 1.0,
+      "hlg_16_error": 1.0
+    }
+  },
+  "encoding": {
+    "Previous x265": {
+      "seconds": 13.288877886999998,
+      "fps": 4.515053905243249,
+      "size_bytes": 3052011,
+      "raw_bytes": 1492992000,
+      "settings": {
+        "preset": "slow"
+      },
+      "verification": {
+        "codec": "hevc",
+        "width": 3840,
+        "height": 2160,
+        "levels": [
+          476,
+          9
+        ],
+        "codec_tag_string": "hvc1",
+        "color_transfer": "smpte2084",
+        "color_range": "tv",
+        "color_space": "bt2020nc",
+        "color_primaries": "bt2020",
+        "pix_fmt": "yuv420p10le",
+        "frames": 60,
+        "PSNR_Y": 47.03177383188263,
+        "SSIM": 0.9968258314976987,
+        "dark_spans": 50942731,
+        "dark_flat_fraction": 0.052549086934502984
+      }
+    },
+    "Streaming x265": {
+      "seconds": 10.956082429999995,
+      "fps": 5.4764100565461,
+      "size_bytes": 3051962,
+      "raw_bytes": 0,
+      "settings": {
+        "codec": "hevc",
+        "encoder": "libx265",
+        "preset": "slow"
+      },
+      "verification": {
+        "codec": "hevc",
+        "width": 3840,
+        "height": 2160,
+        "levels": [
+          476,
+          9
+        ],
+        "codec_tag_string": "hvc1",
+        "color_transfer": "smpte2084",
+        "color_range": "tv",
+        "color_space": "bt2020nc",
+        "color_primaries": "bt2020",
+        "pix_fmt": "yuv420p10le",
+        "frames": 60,
+        "PSNR_Y": 47.033199713530124,
+        "SSIM": 0.9968293988320317,
+        "dark_spans": 50942731,
+        "dark_flat_fraction": 0.05237208425280537
+      }
+    },
+    "Streaming HEVC NVENC": {
+      "seconds": 7.651461070000003,
+      "fps": 7.841639583745536,
+      "size_bytes": 3154353,
+      "raw_bytes": 0,
+      "settings": {
+        "codec": "hevc",
+        "encoder": "hevc_nvenc",
+        "preset": "slow"
+      },
+      "verification": {
+        "codec": "hevc",
+        "width": 3840,
+        "height": 2160,
+        "levels": [
+          476,
+          9
+        ],
+        "codec_tag_string": "hvc1",
+        "color_transfer": "smpte2084",
+        "color_range": "tv",
+        "color_space": "bt2020nc",
+        "color_primaries": "bt2020",
+        "pix_fmt": "yuv420p10le",
+        "frames": 60,
+        "PSNR_Y": 40.76423649275937,
+        "SSIM": 0.9861460608601094,
+        "dark_spans": 50942731,
+        "dark_flat_fraction": 0.03337276911989662
+      }
+    },
+    "Streaming AV1 NVENC": {
+      "seconds": 7.198062515000004,
+      "fps": 8.335576396421443,
+      "size_bytes": 5370253,
+      "raw_bytes": 0,
+      "settings": {
+        "codec": "av1",
+        "encoder": "av1_nvenc",
+        "preset": "slow"
+      },
+      "verification": {
+        "codec": "av1",
+        "width": 3840,
+        "height": 2160,
+        "levels": [
+          476,
+          9
+        ],
+        "codec_tag_string": "av01",
+        "color_transfer": "smpte2084",
+        "color_range": "tv",
+        "color_space": "bt2020nc",
+        "color_primaries": "bt2020",
+        "pix_fmt": "yuv420p10le",
+        "frames": 60,
+        "PSNR_Y": 51.65079264186099,
+        "SSIM": 0.9989004701187559,
+        "dark_spans": 50942731,
+        "dark_flat_fraction": 0.05108850563979383
+      }
+    }
+  }
+}

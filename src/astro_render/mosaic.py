@@ -21,6 +21,8 @@ import numpy as np
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 
+from ._color import namespace
+from ._filters import _strips
 from ._header import core_cards, merge_cards, provenance, source_rows
 
 __all__ = [
@@ -114,6 +116,20 @@ class Tile:
         parts = [str(path).rsplit("/", 1)[-1].split(".fits")[0], meta.get("filter")]
         return cls(data, wcs, " ".join(p for p in parts if p), meta, cards)
 
+    @classmethod
+    def from_asdf(cls, path, cutout=None, *, dq_mask=None, weight="auto"):
+        """Read a NASA Roman WFI L2 or L3 ASDF file and its AVM provenance.
+
+        Requires the optional ``[roman]`` extra (``asdf``, ``asdf-astropy``, ``gwcs``, ``lz4``).
+        Masks ``roman.dq`` bits matching ``dq_mask`` (default ``DO_NOT_USE | SATURATED | JUMP_DET``)
+        and zero-weight pixels in ``roman.weight`` (when ``weight="auto"``) to ``NaN``.
+        ``cutout=(ra, dec, width)`` in degrees, degrees and arcseconds reads only that sky box."""
+        from .roman import ROMAN_DQ_MASK, read_roman_asdf
+
+        mask = ROMAN_DQ_MASK if dq_mask is None else dq_mask
+        data, wcs, obs_id, meta, cards = read_roman_asdf(path, cutout=cutout, dq_mask=mask, weight=weight)
+        return cls(data, wcs, obs_id, meta, cards)
+
 
 def _cutout(wcs, shape, ra, dec, width):
     """Slices of the pixels that a square of sky touches, whatever way the image is turned."""
@@ -151,6 +167,12 @@ def _smooth(values, ok, sigma):
 
 def _source_pixels(wcs, grid, x, y):
     """Where grid pixels (x, y) fall in an image with the given WCS."""
+    # Registration on the very same undistorted tangent plane is already in
+    # source pixels. A trip through sky coordinates also perturbs exact edges
+    # by roundoff, which can turn the first or last pixel into missing data.
+    if wcs is grid and not getattr(grid, "has_distortion", True):
+        if list(grid.wcs.ctype) == ["RA---TAN", "DEC--TAN"] and not grid.wcs.get_pv():
+            return x, y
     return wcs.all_world2pix(*grid.all_pix2world(x, y, 0), 0, quiet=True)
 
 
@@ -179,34 +201,58 @@ def reproject(image, wcs, grid, moved=None, order=3, step=16):
     Sky positions are computed every ``step`` pixels and interpolated between. For the archive
     mosaics we tried, which have no distortion left, that is off by less than 0.001 pixels. It is
     worse for raw frames with strong distortion or near a pole. wcs_sampling_error() measures it
-    for your images, and step=1 computes every pixel exactly, in more time."""
+    for your images, and step=1 computes every pixel exactly, in more time. With a CuPy
+    image both results stay on the GPU. Only the WCS coordinates are computed on the CPU."""
     height, width = grid.array_shape
     gy, gx = np.mgrid[0 : height + step : step, 0 : width + step : step].astype("f8")
     ux, uy = gx, gy
     if moved is not None:
         linear, shift = moved[:, :2], moved[:, 2]
-        q = np.linalg.solve(linear, np.stack([gx.ravel() - shift[0], gy.ravel() - shift[1]]))
-        ux, uy = q.reshape(2, *gx.shape)
+        if np.array_equal(linear, np.eye(2)):
+            ux, uy = gx - shift[0], gy - shift[1]
+        else:
+            q = np.linalg.solve(linear, np.stack([gx.ravel() - shift[0], gy.ravel() - shift[1]]))
+            ux, uy = q.reshape(2, *gx.shape)
     sx, sy = _source_pixels(wcs, grid, ux, uy)
-    yy, xx = np.mgrid[0:height, 0:width].astype("f4") / step
-    at = [ndi.map_coordinates(v, [yy, xx], order=1) for v in (sy, sx)]
+    if namespace(image) is not np:
+        from . import _cuda_mosaic
+
+        return _cuda_mosaic.reproject(image, sx, sy, (height, width), order, step)
     ok = np.isfinite(image)
-    full = np.where(ok, image, 0).astype("f4")
-    if not ok.all():
+    complete = ok.all()
+    full = np.asarray(image, "f4")
+    if not complete:
         full = np.where(ok, full, _smooth(full, ok, 2.0)[0])  # keeps the spline from ringing at holes
-    out = ndi.map_coordinates(full, at, order=order, mode="constant", cval=0).astype("f4")
-    cover = ndi.map_coordinates(ok.astype("f4"), at, order=1, mode="constant", cval=0)
-    keep = cover > 0.98
-    return np.where(keep, out, np.nan).astype("f4"), keep
+        mask = ok.astype("f4")
+    # Prefilter the entire tile once. Splitting before this step would introduce seams.
+    if order > 1:
+        full = ndi.spline_filter(full, order=order, mode="constant")
+    xx = np.arange(width, dtype="f4") / step
+
+    def sample(y):
+        coords = np.broadcast_arrays(y, xx)
+        at = np.stack([ndi.map_coordinates(v, coords, order=1) for v in (sy, sx)])
+        out = ndi.map_coordinates(full, at, order=order, output="f4", prefilter=False, cval=np.nan)
+        if not complete:
+            out[ndi.map_coordinates(mask, at, order=1) <= 0.98] = np.nan
+        return out
+
+    yy = np.broadcast_to((np.arange(height, dtype="f4") / step)[:, None], (height, width))
+    out = _strips(sample, yy, 1)
+    return out, np.isfinite(out)
 
 
 # --------------------------------------------------------------------------- stars
 def _local_noise(d, sigma):
     """Robust noise map of a difference image from block medians."""
     b = max(8, int(sigma * 8))
+    if namespace(d) is not np:
+        from . import _cuda_mosaic
+
+        return _cuda_mosaic.local_noise(d, b)
     h, w = (s // b * b for s in d.shape)
     blocks = abs(d[:h, :w]).reshape(h // b, b, w // b, b).swapaxes(1, 2).reshape(h // b, w // b, -1)
-    noise = ndi.median_filter(np.median(blocks, -1) * 1.48, 5)
+    noise = ndi.median_filter(np.median(blocks, -1, overwrite_input=True) * 1.48, 5)
     noise = ndi.zoom(noise, b, order=1, mode="nearest", grid_mode=True)
     return np.pad(noise, ((0, d.shape[0] - h), (0, d.shape[1] - w)), mode="edge") + 1e-12
 
@@ -215,27 +261,48 @@ def find_stars(image, sigma=1.5, limit=600, snr=8.0, roundness=0.35, border=8):
     """Round, compact sources as rows of (x, y, brightness), brightest first.
 
     sigma is the star width in pixels. Elongated knots, filaments and image borders are left out.
-    This is a small matched detector for registration, not a photometric catalogue."""
-    ok = np.isfinite(image)
-    z = np.where(ok, image, np.nanmedian(image)).astype("f4")
-    d = ndi.gaussian_filter(z, sigma) - ndi.gaussian_filter(z, sigma * 2.2)
-    inner = ndi.binary_erosion(ok, iterations=border)
+    This is a small matched detector for registration, not a photometric catalogue.
+    A CuPy input runs detection on the device. Only candidate patches are transferred
+    for the centroid fit, and the returned catalogue is always a NumPy array."""
+    xp = namespace(image)
+    if xp is np:
+        filters = ndi
+    else:
+        from cupyx.scipy import ndimage as filters
+
+    ok = xp.isfinite(image)
+    complete = bool(ok.all())
+    z = xp.asarray(image, "f4") if complete else xp.where(ok, image, xp.nanmedian(image)).astype("f4")
+    d = filters.gaussian_filter(z, sigma) - filters.gaussian_filter(z, sigma * 2.2)
+    if complete and border > 0:
+        inner = ok
+        inner[:border] = inner[-border:] = False
+        inner[:, :border] = inner[:, -border:] = False
+    else:
+        inner = filters.binary_erosion(ok, iterations=border, brute_force=xp is not np)
     noise = _local_noise(d, sigma)
-    peak = d == ndi.maximum_filter(d, int(6 * sigma) | 1)
-    y, x = np.nonzero(peak & inner & (d > snr * noise))
-    order = np.argsort(-(d / noise)[y, x])[: limit * 3]
+    peak = d == filters.maximum_filter(d, int(6 * sigma) | 1)
+    y, x = xp.nonzero(peak & inner & (d > snr * noise))
+    order = xp.argsort(-d[y, x] / noise[y, x])[: limit * 3]
     r = max(3, round(2.5 * sigma))
     dy, dx = np.mgrid[-r : r + 1, -r : r + 1]
     width = 2 * (1.3 * sigma) ** 2
     out = []
-    for i, j in zip(y[order], x[order]):
-        if min(i, j) < 2 * r or i >= d.shape[0] - 2 * r or j >= d.shape[1] - 2 * r:
-            continue
-        q = d[i - r : i + r + 1, j - r : j + r + 1].clip(0)
+    y, x = y[order], x[order]
+    inside = (y >= 2 * r) & (x >= 2 * r) & (y < d.shape[0] - 2 * r) & (x < d.shape[1] - 2 * r)
+    y, x = y[inside], x[inside]
+    if xp is not np:
+        at = y[:, None, None] + xp.asarray(dy), x[:, None, None] + xp.asarray(dx)
+        patches = xp.stack([d[at], z[at]]).get()
+        y, x = xp.stack([y, x]).get()
+    for idx, (i, j) in enumerate(zip(y, x)):
+        region = np.s_[i - r : i + r + 1, j - r : j + r + 1]
+        residual = d[region] if xp is np else patches[0, idx]
+        q = residual.clip(0)
         xx, yy, xy = ((q * v).sum() / q.sum() for v in (dx * dx, dy * dy, dx * dy))
         if np.hypot(xx - yy, 2 * xy) / (xx + yy) > roundness:
             continue
-        p = z[i - r : i + r + 1, j - r : j + r + 1]
+        p = z[region] if xp is np else patches[1, idx]
         p = (p - np.median(np.r_[p[0], p[-1], p[:, 0], p[:, -1]])).clip(0)
         cx = cy = 0.0
         for _ in range(12):  # Gaussian-weighted centroid
@@ -245,7 +312,7 @@ def find_stars(image, sigma=1.5, limit=600, snr=8.0, roundness=0.35, border=8):
             cx += mx
             cy += my
         if np.hypot(cx, cy) < 1.5:
-            out.append((j + cx, i + cy, float(d[i, j])))
+            out.append((j + cx, i + cy, float(residual[r, r])))
         if len(out) >= limit:
             break
     return np.array(out).reshape(-1, 3)

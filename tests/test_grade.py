@@ -55,6 +55,30 @@ def test_agx_is_monotonic_and_never_clips():
     assert G.agx(np.zeros((1, 3), "f4")).max() == 0
 
 
+@pytest.mark.parametrize("shape", [(128, 128), (173, 129), (31, 563)])
+def test_contrast_matches_reflected_gaussians(shape):
+    image = np.random.default_rng(91).random((*shape, 3), dtype="f4")
+    image[0, 0] = 20
+    image[-1, -1] = 0
+    log = np.log(G.dot3(image, (0.25, 0.6, 0.15)) + 0.03)
+    scales = ((0.2, 0.4), (1.6, -0.1), (34.0, 0.27))
+    detail = sum(w * (log - gaussian_filter(log, s * 4, truncate=3)) for s, w in scales)
+    expected = image * np.exp(np.clip(0.4 * detail, -0.9, 0.75))[..., None]
+    actual = G.local_contrast(image, scales=iter(scales))
+    assert actual.dtype == np.float32
+    np.testing.assert_allclose(actual, expected, rtol=2e-6, atol=1e-7)
+
+
+def test_contrast_does_not_spread_missing_data_beyond_support():
+    image = np.ones((160, 160, 3), dtype="f4")
+    image[0, 0] = np.nan
+    actual = G.local_contrast(image, scales=((4, 0.4),))
+    missing = np.zeros(image.shape, dtype=bool)
+    missing[:49, :49] = True
+    np.testing.assert_array_equal(np.isnan(actual), missing)
+    np.testing.assert_array_equal(actual[~missing], 1.0)
+
+
 def test_ratio_curve_is_monotonic_and_keeps_the_mix():
     mix = np.float32([0.9, 0.5, 0.2])
     y = G.ratio(np.geomspace(1e-4, 1e4, 400, dtype="f4")[:, None] * mix, shadow=0)
@@ -216,3 +240,36 @@ def test_grade_bands_uses_the_documented_defaults(field):
         G.grade_bands(np.ones((9, 9)))
     with pytest.raises(TypeError, match="no gain"):
         G.grade_bands(a, gain=2)
+
+
+def test_large_strided_pictures_match_serial_rows():
+    # Cross both the threading threshold and a partial final strip.
+    a = np.random.default_rng(3).random((515, 503, 3), dtype="f4")[:, ::-1]
+    a[5, 9] = np.nan
+    original = a.copy()
+    for transform in (G.agx, G.lupton, G.ratio, G.filmic, G.restrain):
+        result = transform(a)
+        expected = np.concatenate([transform(part) for part in np.array_split(a, 3)])
+        np.testing.assert_array_equal(result, expected)
+    layers = [(a[..., i], ink) for i, ink in enumerate(("gas", "accent", "core"))]
+    name = "obsidian_copper_synchrotron"
+    light = sum(np.nan_to_num(x)[..., None] * np.float32(G.PALETTES[name].inks[ink]) for x, ink in layers)
+    np.testing.assert_array_equal(G.develop(layers, name), G.ratio(light))
+    np.testing.assert_array_equal(a, original)
+
+
+def test_levels_exclude_nonfinite_pixels_without_reordering():
+    a = np.array([[np.nan, -32, 0, 1, 3], [4, 2, -np.inf, np.inf, 9]], "f4")
+    a.setflags(write=False)
+    want = np.percentile(a[np.isfinite(a)], [20, 99.7])
+    np.testing.assert_array_equal(G.percentile_levels(a, 20, 99.7), want)
+
+
+@pytest.mark.parametrize("size", [524288, 524289, 1048576, 1048619])
+def test_parallel_png_blocks_are_one_complete_zlib_stream(size):
+    from astro_render._metadata import compress_rows
+
+    data = np.random.default_rng(4).integers(0, 256, size, dtype="u1")
+    decoder = zlib.decompressobj()
+    assert decoder.decompress(compress_rows(data)) == data.tobytes()
+    assert decoder.eof and not decoder.unused_data

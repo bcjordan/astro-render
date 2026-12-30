@@ -39,6 +39,22 @@ def test_pq_reference_points():
     assert np.allclose(H.pq_decode(H.pq_encode(nits)), nits, rtol=2e-3, atol=1e-3)
 
 
+@pytest.mark.parametrize("bits", [10, 16])
+def test_direct_pq_codes_are_rounded_once(bits):
+    # Adjacent float inputs at the decision boundaries for each full-range code.
+    maximum = 2**bits - 1
+    mid = H.pq_decode((np.arange(maximum) + 0.5) / maximum)
+    nits = np.stack((np.nextafter(mid, np.float32(0)), mid, np.nextafter(mid, np.float32(1e4))))
+    p = (nits.astype("f8") / 10000) ** (2610 / 16384)
+    reference = ((3424 / 4096 + 2413 / 128 * p) / (1 + 2392 / 128 * p)) ** (2523 / 32)
+    codes = H.pq_encode(nits, bits=bits)
+    assert codes.dtype == np.uint16
+    np.testing.assert_array_equal(codes, np.rint(reference * maximum))
+    assert H.linear_to_pq_bt2020(grey(0), bits=bits).max() == 0
+    with pytest.raises(ValueError, match="bits"):
+        H.pq_encode(nits, bits=12)
+
+
 def test_hlg_reference_points():
     assert np.allclose(H.hlg_encode(grey(203.0)), 0.75, atol=2e-3)  # BT.2408 reference white
     assert np.allclose(H.hlg_encode(grey(1000.0)), 1, atol=1e-3) and H.hlg_encode(grey(0.0)).max() == 0
